@@ -178,3 +178,12 @@ owns fresh inference memory independent of training and other evaluations. It mu
 receive a constant batch of ongoing trials; start another callable for new episodes.
 Train/evaluate entry points do this automatically. Recurrent `trainer.act` maintains
 its own state for interactive use; it is not the evaluation-reset interface.
+
+
+For classical comparisons in the full-gate setting, use the baseline runner's
+`--tunnel-coupling` flag and omit `--no-barriers`. Both the suite configuration and
+each saved trial's environment configuration record this physics choice. The default
+remains off, preserving the existing plunger-only Phase C command and its source
+version. Full-gate classical and learned runs must use the same physics, image size,
+reward mode, test device seeds, and acquisition budget; report them separately from
+the plunger-only diagnostic.

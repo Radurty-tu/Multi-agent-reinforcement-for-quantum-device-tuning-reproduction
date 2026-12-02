@@ -74,3 +74,22 @@ def test_suite_reward_coordinate_option_reaches_actual_objective(tmp_path):
     for a,b in zip(outputs['gate']['records'],outputs['dot']['records']):
         np.testing.assert_array_equal(a['dist_frac'],b['dist_frac'])
     assert any(abs(a['reward']-b['reward'])>1e-8 for a,b in zip(outputs['gate']['records'],outputs['dot']['records']))
+
+
+def test_full_gate_suite_forwards_physics_to_real_simulator(tmp_path,monkeypatch):
+    import json
+    pytest.importorskip('qarray')
+    from qadapt.baselines import benchmark
+    original=benchmark.make_env
+    seen=[]
+    def spy(kind,cfg):
+        seen.append((cfg.use_barriers,cfg.tunnel_coupling,cfg.reward_mode))
+        return original(kind,cfg)
+    monkeypatch.setattr(benchmark,'make_env',spy)
+    runs,_=benchmark.run_suite(tmp_path/'full',kind='qarray',dots=(2,),seeds=(5,),
+        methods=('random',),budget=2,img_size=16,use_barriers=True,reward_mode='dot',tunnel_coupling=True)
+    assert seen==[(True,True,'dot')]
+    assert runs[0]['env']['tunnel_coupling'] and runs[0]['env']['use_barriers']
+    cfg=json.loads((tmp_path/'full/config.json').read_text())
+    assert cfg['status']=='complete' and cfg['tunnel_coupling'] is True
+    assert len(runs[0]['best_action'])==3
