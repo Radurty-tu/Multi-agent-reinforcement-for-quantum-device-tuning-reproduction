@@ -35,6 +35,8 @@ def main():
     ap.add_argument("--device", default="auto")
     ap.add_argument("--no-barriers", action="store_true", help='only for "center"')
     ap.add_argument("--out", default=None, help='output directory for "center"')
+    ap.add_argument("--reward-mode", default="gate", choices=["gate", "dot"],
+                    help='only for "center" (checkpoints use their training config); affects mean_reward_curve only')
     args = ap.parse_args()
 
     if args.checkpoint == "center":
@@ -43,7 +45,8 @@ def main():
         for n in args.n_dots or [2, 4]:
             res = evaluate_policy(center_policy, env_kind=args.env, n_dots=n, trials=args.trials,
                                   max_steps=args.max_steps, img_size=args.img_size or 16,
-                                  use_barriers=not args.no_barriers, seed=args.seed)
+                                  use_barriers=not args.no_barriers, seed=args.seed,
+                                  reward_mode=args.reward_mode)
             res.update(policy="center")
             with open(out / "eval_center.jsonl", "a") as f:
                 f.write(json.dumps(res) + "\n")
