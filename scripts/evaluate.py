@@ -71,7 +71,11 @@ def main():
     for n in sizes:
         # The trainer only needs an env to size its policies; shared weights are size-independent.
         shell = make_env(args.env, EnvConfig(n_dots=n, num_envs=1, img_size=img, use_barriers=use_barriers))
-        trainer = PPOTrainer(shell, PPOConfig(**cfg))
+        if "actors" in state:   # MADDPG / FACMAC checkpoint (scripts/train_offpolicy.py)
+            from qadapt.offpolicy import OffPolicyConfig, OffPolicyTrainer
+            trainer = OffPolicyTrainer(shell, OffPolicyConfig(**dict(cfg, buffer_size=1)))
+        else:
+            trainer = PPOTrainer(shell, PPOConfig(**cfg))
         trainer.load(ckpt)
         res = evaluate_policy(lambda o: trainer.act(o, deterministic=True), env_kind=args.env, n_dots=n,
                               trials=args.trials, max_steps=args.max_steps, img_size=img,
