@@ -152,3 +152,29 @@ Actor inference uses only that agent's original local observations. These centra
 critic checkpoints require the training array size when loaded (the concatenated
 input has fixed width); the default shared local-critic model retains size transfer.
 The single-agent control already has joint observations and rejects this extra option.
+
+`--encoder nature` uses our heavier residual CNN (32/64 channels, three residual
+blocks); the paper calls its alternative a ResNet-style "Nature CNN" but supplies
+no layers. We follow the residual description rather than claim this is the Atari
+Nature-DQN network. `--encoder transformer` uses a 4-pixel patch projection,
+resampling to a 4×4 token grid, learned positions, two vanilla Transformer layers
+(64 dimensions, four heads, feed-forward width128), mean pooling, and no dropout.
+Both reuse the local voltage projection and actor/value heads. These are explicit
+independent designs, not recovered author architectures.
+
+`--recurrent` inserts a 128-unit single-layer LSTM after the image/voltage features.
+The default backbone is retained for the LSTM row. Training preserves complete
+rollout sequences: independent env-agent streams are shuffled, time is not, and
+backpropagation spans the rollout (truncated at rollout and episode boundaries).
+Stored initial states are detached; both hidden and cell states reset per finished
+environment. Time-limit bootstrap evaluates the final observation with the correct
+pre-reset memory. As usual for truncated recurrent PPO, rollout initial states were
+produced by the behaviour policy and are held fixed over update epochs (no burn-in).
+The LSTM ablation uses a local critic; combining it with the centralized critic is
+rejected rather than silently changing the requested ablation.
+
+Use `trainer.make_policy()` ONCE per evaluation invocation. Each returned callable
+owns fresh inference memory independent of training and other evaluations. It must
+receive a constant batch of ongoing trials; start another callable for new episodes.
+Train/evaluate entry points do this automatically. Recurrent `trainer.act` maintains
+its own state for interactive use; it is not the evaluation-reset interface.

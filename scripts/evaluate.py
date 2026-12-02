@@ -72,7 +72,7 @@ def main():
         shell = make_env(args.env, EnvConfig(n_dots=n, num_envs=1, img_size=img, use_barriers=use_barriers))
         trainer = PPOTrainer(shell, PPOConfig(**cfg))
         trainer.load(ckpt)
-        res = evaluate_policy(lambda o: trainer.act(o, deterministic=True), env_kind=args.env, n_dots=n,
+        res = evaluate_policy(trainer.make_policy(), env_kind=args.env, n_dots=n,
                               trials=args.trials, max_steps=args.max_steps, img_size=img,
                               use_barriers=use_barriers, seed=args.seed, wrap=wrap,
                               reward_mode=meta["args"].get("reward_mode", "gate"))

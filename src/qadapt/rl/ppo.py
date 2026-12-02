@@ -14,6 +14,8 @@ from torch.distributions import Normal
 from torch.nn import functional as F
 
 from .gae import generalized_advantage
+from .encoders import NatureResNet, PatchTransformer
+from .recurrent import collect_recurrent, update_recurrent, make_recurrent_policy
 
 
 @dataclass
@@ -27,6 +29,8 @@ class PPOConfig:
     value_coef: float = .5
     max_grad_norm: float = 40.
     target_kl: float = .01
+    recurrent: bool = False
+    encoder: str = 'base'
     critic: str = 'local'  # centralized uses joint observations, actors remain local
     mode: str = 'shared'  # shared per gate type or single joint agent
     device: str = 'cpu'
@@ -37,13 +41,18 @@ class PPOConfig:
 
 
 class ActorCritic(nn.Module):
-    def __init__(self, channels, voltage_dim, action_dim, central_spec=None):
+    def __init__(self, channels, voltage_dim, action_dim, central_spec=None, encoder="base", recurrent=False):
         super().__init__()
         self.encoder = nn.Sequential(nn.Conv2d(channels,16,3,padding=1),nn.ReLU(),
                                      nn.AvgPool2d(2),nn.Conv2d(16,32,3,padding=1),nn.ReLU(),
                                      nn.AdaptiveAvgPool2d((4,4)),nn.Flatten())
+        encoder_dim = 32*4*4
+        if encoder != 'base':
+            self.encoder = {'nature':NatureResNet,'transformer':PatchTransformer}[encoder](channels)
+            encoder_dim = self.encoder.output_dim
         self.voltage = nn.Sequential(nn.Linear(voltage_dim,16),nn.Tanh())
-        self.features = nn.Sequential(nn.Linear(32*4*4+16,128),nn.Tanh())
+        self.features = nn.Sequential(nn.Linear(encoder_dim+16,128),nn.Tanh())
+        self.memory = nn.LSTM(128,128,batch_first=False) if recurrent else None
         self.actor = nn.Linear(128,action_dim)
         self.critic = nn.Linear(128,1)
         self.central = None
@@ -61,6 +70,9 @@ class ActorCritic(nn.Module):
         # Fixed sensor-unit scaling preserves flat scans and absolute intensity.
         image = (image - 0.65) / 0.35
         h = self.features(torch.cat([self.encoder(image),self.voltage(voltage)],dim=-1))
+        if self.memory is not None:
+            h,_ = self.memory(h.unsqueeze(0))
+            h = h.squeeze(0)
         if self.central is None:
             value = self.critic(h).squeeze(-1)
         elif central_image is None:
@@ -70,6 +82,13 @@ class ActorCritic(nn.Module):
             value = self.central_head(torch.cat([
                 self.central((central_image-0.65)/0.35),central_voltage],dim=-1)).squeeze(-1)
         return Normal(self.actor(h),self.log_std.clamp(-5,2).exp()),value
+
+    def forward_step(self, image, voltage, state):
+        if self.memory is None:raise ValueError('forward_step requires an LSTM policy')
+        h = self.features(torch.cat([self.encoder((image-0.65)/0.35),self.voltage(voltage)],dim=-1))
+        h,state = self.memory(h.unsqueeze(0),state)
+        h = h.squeeze(0)
+        return Normal(self.actor(h),self.log_std.clamp(-5,2).exp()),self.critic(h).squeeze(-1),state
 
     @staticmethod
     def log_prob(dist, latent):
@@ -85,6 +104,10 @@ class PPOTrainer:
         c = self.config
         if not (0 <= c.gamma <= 1 and 0 <= c.gae_lambda <= 1):
             raise ValueError('gamma and gae_lambda must be in [0,1]')
+        if c.recurrent and c.critic!='local':
+            raise ValueError('LSTM ablation uses the local critic')
+        if c.encoder not in ('base','nature','transformer'):
+            raise ValueError('unknown image encoder')
         if c.critic not in ('local','centralized'):
             raise ValueError('critic must be local or centralized')
         if c.mode=='single' and c.critic!='local':
@@ -103,7 +126,7 @@ class PPOTrainer:
             specs['barrier']=(1,1,1)
         central_channels = 2*self.n+(self.n-1 if self.use_barriers else 0)
         self.policies = nn.ModuleDict({k:ActorCritic(*v, central_spec=(central_channels,d+(self.n if k=='plunger' else self.n-1))
-            if c.critic=='centralized' else None) for k,v in specs.items()}).to(c.device)
+            if c.critic=='centralized' else None, encoder=c.encoder, recurrent=c.recurrent) for k,v in specs.items()}).to(c.device)
         self.optimizers = {k:torch.optim.Adam(p.parameters(),lr=c.learning_rate) for k,p in self.policies.items()}
         self.obs = env.reset(seed=c.seed)
         self.iterations = 0
@@ -156,8 +179,18 @@ class PPOTrainer:
         return {'plunger':samples['plunger'].reshape(b,self.n),
                 'barrier':samples['barrier'].reshape(b,self.n-1) if self.use_barriers else obs['barrier_v'].copy()}
 
+    def make_policy(self, deterministic=True):
+        """Create a fresh evaluation policy, including independent LSTM state."""
+        if self.config.recurrent:return make_recurrent_policy(self,deterministic)
+        return lambda obs:self.act(obs,deterministic)
+
     @torch.no_grad()
     def act(self, obs, deterministic=True):
+        if self.config.recurrent:
+            if not hasattr(self,'_inference_policy') or self._inference_deterministic!=deterministic:
+                self._inference_policy=self.make_policy(deterministic)
+                self._inference_deterministic=deterministic
+            return self._inference_policy(obs)
         samples = {}
         for role,(image,voltage) in self._inputs(obs).items():
             dist,_ = self.policies[role](image,voltage)
@@ -167,6 +200,7 @@ class PPOTrainer:
 
     @torch.no_grad()
     def collect(self):
+        if self.config.recurrent:return collect_recurrent(self)
         if self.config.gamma > 0 and self.env.config.autoreset:
             raise ValueError('Bootstrapping requires autoreset=False so final observations remain available')
         fields = ('image','voltage','latent','logp','reward','old_value','next_value','terminated','boundary')
@@ -220,6 +254,7 @@ class PPOTrainer:
         return batches,episodes
 
     def update(self, batches):
+        if self.config.recurrent:return update_recurrent(self,batches)
         c = self.config
         metrics = {}
         for role,b in batches.items():
@@ -280,6 +315,10 @@ class PPOTrainer:
         state = torch.load(path,map_location=self.config.device,weights_only=True)
         if state['config']['mode'] != self.config.mode or state['use_barriers'] != self.use_barriers:
             raise ValueError('checkpoint policy mode/barrier roles differ')
+        if state['config'].get('recurrent',False) != self.config.recurrent:
+            raise ValueError('checkpoint recurrent architecture differs')
+        if state['config'].get('encoder','base') != self.config.encoder:
+            raise ValueError('checkpoint image encoder differs')
         if state['config'].get('critic','local') != self.config.critic:
             raise ValueError('checkpoint critic architecture differs')
         if (self.config.mode=='single' or self.config.critic=='centralized') and state['n_dots'] != self.n:
@@ -290,3 +329,5 @@ class PPOTrainer:
         if optimizer:
             for k,opt in self.optimizers.items(): opt.load_state_dict(state['optimizers'][k])
         self.iterations = state['iterations']
+        for attr in ('recurrent_states','_inference_policy'):
+            if hasattr(self,attr):delattr(self,attr)
