@@ -157,3 +157,22 @@ def test_score_is_per_agent_but_best_joint_is_simultaneous():
     assert res.info["score"][0] == pytest.approx(1.0)
     assert res.info["best_joint_dist"][0] > 0.03
     assert not res.info["converged"][0].any()
+
+
+def test_plunger_images_put_own_gate_on_rows():
+    cfg = EnvConfig(n_dots=3, num_envs=2, img_size=12, seed=11)
+    env = make_env("stub", cfg)
+    obs = env.reset()
+    csd, img = obs["csd"], obs["plunger_img"]
+    # P0: right pair as is (both channels); P1: left pair transposed + right pair; P2: left pair transposed
+    assert np.array_equal(img[:, 0, 0], csd[:, 0]) and np.array_equal(img[:, 0, 1], csd[:, 0])
+    assert np.array_equal(img[:, 1, 0], csd[:, 0].swapaxes(-1, -2)) and np.array_equal(img[:, 1, 1], csd[:, 1])
+    assert np.array_equal(img[:, 2, 0], csd[:, 1].swapaxes(-1, -2))
+    assert np.array_equal(img[:, 2, 1], csd[:, 1].swapaxes(-1, -2))
+
+
+def test_two_dot_plungers_get_distinct_inputs():
+    cfg = EnvConfig(n_dots=2, num_envs=1, img_size=12, seed=12)
+    env = make_env("stub", cfg)
+    img = env.reset()["plunger_img"][0]
+    assert not np.array_equal(img[0], img[1])

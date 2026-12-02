@@ -154,11 +154,15 @@ class BatchedTuningEnv:
     def _measure(self, idx: np.ndarray) -> None:
         """Acquire the N-1 pair CSDs for envs ``idx`` and store them in the observation cache."""
         N = self.n_dots
-        csd = self._render(idx)
-        left = np.concatenate([csd[:, :1], csd], axis=1)    # plunger i: left pair (i-1, i)
-        right = np.concatenate([csd, csd[:, -1:]], axis=1)  # plunger i: right pair (i, i+1)
+        csd = self._render(idx)                 # csd[:, k]: rows sweep P_k, columns sweep P_{k+1}
+        csd_t = csd.swapaxes(-1, -2)            # rows sweep P_{k+1}
+        # Orient every plunger channel so the agent's OWN gate is the row axis (shared weights must
+        # know which axis they control). ch0 = left pair (P_{i-1}, P_i) transposed, ch1 = right pair
+        # (P_i, P_{i+1}); edge plungers get their single oriented CSD in both channels.
+        ch0 = np.concatenate([csd[:, :1], csd_t], axis=1)
+        ch1 = np.concatenate([csd, csd_t[:, -1:]], axis=1)
         c = self._obs_cache
-        c["plunger_img"][idx] = np.stack([left, right], axis=2)  # edges get their single CSD twice
+        c["plunger_img"][idx] = np.stack([ch0, ch1], axis=2)
         c["plunger_v"][idx] = self._v[idx, :N]
         c["barrier_img"][idx] = csd[:, :, None]
         c["barrier_v"][idx] = self._v[idx, N:]

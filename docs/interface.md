@@ -31,9 +31,13 @@ res = env.step({"plunger": p, "barrier": b})  # res.obs, res.reward, res.termina
 For an N-dot chain: plungers P0…P(N−1), barriers B0…B(N−2) (Bk sits between Pk and Pk+1).
 CSD k is the scan obtained by sweeping plungers Pk (rows) and Pk+1 (columns).
 
+Orientation matters because plunger weights are shared: without it, an edge plunger cannot tell
+which image axis it controls, and in a 2-dot array both plungers would receive identical inputs
+(found in review, fixed in the env).
+
 | key | shape | dtype | content |
 |---|---|---|---|
-| `plunger_img` | (B, N, 2, H, W) | float32 | channel 0 = CSD k−1 (left pair), channel 1 = CSD k (right pair); edge plungers repeat their single CSD in both channels (paper §3.3) |
+| `plunger_img` | (B, N, 2, H, W) | float32 | both channels oriented so the agent's **own gate is the row axis**: channel 0 = CSD i−1 (left pair) transposed, channel 1 = CSD i (right pair); edge plungers repeat their single oriented CSD in both channels (paper §3.3) |
 | `plunger_v` | (B, N) | float32 | current normalized voltage in [−1, 1] |
 | `barrier_img` | (B, N−1, 1, H, W) | float32 | CSD k for barrier k (its two neighbouring plungers) |
 | `barrier_v` | (B, N−1) | float32 | current normalized voltage in [−1, 1] |
