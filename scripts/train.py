@@ -56,6 +56,9 @@ def main():
     ap.add_argument("--no-barriers", action="store_true", help="hold barriers at target (plungers only)")
     ap.add_argument("--reward-mode", default="gate", choices=["gate", "dot"],
                     help="plunger reward distance: own gate error, or dot charge error (docs/interface.md)")
+    ap.add_argument("--gamma", type=float, default=0.0)
+    ap.add_argument("--gae-lambda", type=float, default=0.0)
+    ap.add_argument("--critic", choices=["local", "centralized"], default="local")
     ap.add_argument("--mode", default="shared", choices=["shared", "single"])
     ap.add_argument("--virt", default="none", choices=["none", *MODES],
                     help="virtual-gate wrapper: kalman = QADAPT, cnn = w/o Kalman, none = IPPO")
@@ -84,10 +87,11 @@ def main():
     use_barriers = not args.no_barriers
     env_cfg = EnvConfig(n_dots=args.n_dots, num_envs=args.num_envs, img_size=args.img_size,
                         max_steps=args.max_steps, terminate_radius=args.terminate_radius,
-                        use_barriers=use_barriers, seed=args.seed, reward_mode=args.reward_mode)
+                        use_barriers=use_barriers, seed=args.seed, reward_mode=args.reward_mode,
+                        autoreset=args.gamma == 0)
     ppo_cfg = PPOConfig(rollout_steps=args.rollout_steps, minibatch_size=args.minibatch_size,
                         update_epochs=args.update_epochs, learning_rate=args.lr, mode=args.mode,
-                        device=device, seed=args.seed)
+                        device=device, seed=args.seed, gamma=args.gamma, gae_lambda=args.gae_lambda, critic=args.critic)
     fvirt = load_fvirt(args.fvirt, device) if args.virt in ("kalman", "cnn") else None
 
     def wrap(e):

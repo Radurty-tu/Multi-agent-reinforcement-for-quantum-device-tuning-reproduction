@@ -135,3 +135,20 @@ controllers; historical gate-mode runs remain separate diagnostics.
 Physical-voltage convergence criteria remain unchanged, so successful convergence
 can be compared without conflating the two reward definitions. Changes of objective
 do not establish any empirical method advantage until the results are measured.
+
+## Isolated trainer ablations (pending integration)
+
+`--gamma 0.9 --gae-lambda 0` enables the discount ablation; gamma/lambda default to
+zero as in the paper. Nonzero gamma forces training `autoreset=False`, so the
+collector values final observations before resetting. True termination removes
+bootstrap; time truncation retains it, while both stop GAE across episode boundaries.
+
+`--critic centralized` selects MAPPO-style centralized training with unchanged local
+actors. Each role critic receives the concatenation of all active agents' image
+observations and voltages, plus the evaluated agent's one-hot index. It does not
+receive targets or device parameters. A separate CNN/value head processes this joint
+input; network widths and agent-index encoding are independent implementation choices.
+Actor inference uses only that agent's original local observations. These central
+critic checkpoints require the training array size when loaded (the concatenated
+input has fixed width); the default shared local-critic model retains size transfer.
+The single-agent control already has joint observations and rejects this extra option.

@@ -27,6 +27,7 @@ class PPOConfig:
     value_coef: float = .5
     max_grad_norm: float = 40.
     target_kl: float = .01
+    critic: str = 'local'  # centralized uses joint observations, actors remain local
     mode: str = 'shared'  # shared per gate type or single joint agent
     device: str = 'cpu'
     seed: int = 0
@@ -36,7 +37,7 @@ class PPOConfig:
 
 
 class ActorCritic(nn.Module):
-    def __init__(self, channels, voltage_dim, action_dim):
+    def __init__(self, channels, voltage_dim, action_dim, central_spec=None):
         super().__init__()
         self.encoder = nn.Sequential(nn.Conv2d(channels,16,3,padding=1),nn.ReLU(),
                                      nn.AvgPool2d(2),nn.Conv2d(16,32,3,padding=1),nn.ReLU(),
@@ -45,15 +46,30 @@ class ActorCritic(nn.Module):
         self.features = nn.Sequential(nn.Linear(32*4*4+16,128),nn.Tanh())
         self.actor = nn.Linear(128,action_dim)
         self.critic = nn.Linear(128,1)
+        self.central = None
+        if central_spec is not None:
+            image_channels, voltages = central_spec
+            self.central = nn.Sequential(
+                nn.Conv2d(image_channels,16,3,padding=1),nn.ReLU(),nn.AvgPool2d(2),
+                nn.Conv2d(16,32,3,padding=1),nn.ReLU(),nn.AdaptiveAvgPool2d((4,4)),nn.Flatten())
+            self.central_head = nn.Sequential(nn.Linear(32*4*4+voltages,128),nn.Tanh(),nn.Linear(128,1))
         self.log_std = nn.Parameter(torch.full((action_dim,),-.5))
         nn.init.orthogonal_(self.actor.weight,gain=.01)
         nn.init.zeros_(self.actor.bias)
 
-    def forward(self, image, voltage):
+    def forward(self, image, voltage, central_image=None, central_voltage=None):
         # Fixed sensor-unit scaling preserves flat scans and absolute intensity.
         image = (image - 0.65) / 0.35
         h = self.features(torch.cat([self.encoder(image),self.voltage(voltage)],dim=-1))
-        return Normal(self.actor(h),self.log_std.clamp(-5,2).exp()),self.critic(h).squeeze(-1)
+        if self.central is None:
+            value = self.critic(h).squeeze(-1)
+        elif central_image is None:
+            # Actor-only inference needs no global observations.
+            value = torch.zeros(h.shape[0],device=h.device,dtype=h.dtype)
+        else:
+            value = self.central_head(torch.cat([
+                self.central((central_image-0.65)/0.35),central_voltage],dim=-1)).squeeze(-1)
+        return Normal(self.actor(h),self.log_std.clamp(-5,2).exp()),value
 
     @staticmethod
     def log_prob(dist, latent):
@@ -69,6 +85,10 @@ class PPOTrainer:
         c = self.config
         if not (0 <= c.gamma <= 1 and 0 <= c.gae_lambda <= 1):
             raise ValueError('gamma and gae_lambda must be in [0,1]')
+        if c.critic not in ('local','centralized'):
+            raise ValueError('critic must be local or centralized')
+        if c.mode=='single' and c.critic!='local':
+            raise ValueError('single-agent already has joint observations; use local critic')
         if c.mode not in ('shared','single'):
             raise ValueError('mode must be shared or single')
         if min(c.rollout_steps,c.minibatch_size,c.update_epochs)<1:
@@ -81,7 +101,9 @@ class PPOTrainer:
         specs = {'joint':(self.n-1,d,d)} if c.mode=='single' else {'plunger':(2,1,1)}
         if c.mode=='shared' and self.use_barriers:
             specs['barrier']=(1,1,1)
-        self.policies = nn.ModuleDict({k:ActorCritic(*v) for k,v in specs.items()}).to(c.device)
+        central_channels = 2*self.n+(self.n-1 if self.use_barriers else 0)
+        self.policies = nn.ModuleDict({k:ActorCritic(*v, central_spec=(central_channels,d+(self.n if k=='plunger' else self.n-1))
+            if c.critic=='centralized' else None) for k,v in specs.items()}).to(c.device)
         self.optimizers = {k:torch.optim.Adam(p.parameters(),lr=c.learning_rate) for k,p in self.policies.items()}
         self.obs = env.reset(seed=c.seed)
         self.iterations = 0
@@ -106,6 +128,26 @@ class PPOTrainer:
             result[role]=(tensor(images.reshape(-1,*images.shape[2:])),tensor(volts.reshape(-1,1)))
         return result
 
+    def _central_inputs(self, obs):
+        """Concatenate every active agent's visible images/voltages, never simulator truth.
+
+        Append a one-hot agent index to obtain distinct values for each local actor.
+        Images and voltages are repeated per agent in the same env-major order as rewards.
+        """
+        if self.config.critic != 'centralized':
+            return {role:{} for role in self.policies}
+        local = self._inputs(obs)
+        batch = obs['plunger_v'].shape[0]
+        images = torch.cat([x.reshape(batch,-1,*x.shape[-2:]) for x,_ in local.values()],dim=1)
+        volts = torch.cat([v.reshape(batch,-1) for _,v in local.values()],dim=1)
+        result = {}
+        for role in self.policies:
+            agents = self.n if role=='plunger' else self.n-1
+            identity = torch.eye(agents,device=self.config.device).repeat(batch,1)
+            result[role] = {'central_image':images.repeat_interleave(agents,dim=0),
+                'central_voltage':torch.cat([volts.repeat_interleave(agents,dim=0),identity],dim=1)}
+        return result
+
     def _actions(self, samples, obs):
         b = obs['plunger_v'].shape[0]
         if self.config.mode=='single':
@@ -128,14 +170,17 @@ class PPOTrainer:
         if self.config.gamma > 0 and self.env.config.autoreset:
             raise ValueError('Bootstrapping requires autoreset=False so final observations remain available')
         fields = ('image','voltage','latent','logp','reward','old_value','next_value','terminated','boundary')
+        if self.config.critic=='centralized':fields += ('central_image','central_voltage')
         data = {role:{k:[] for k in fields} for role in self.policies}
         episodes = []
         for _ in range(self.config.rollout_steps):
             obs = self.obs
             inputs = self._inputs(obs)
+            central = self._central_inputs(obs)
             samples = {}
             for role,(image,voltage) in inputs.items():
-                dist,value = self.policies[role](image,voltage)
+                dist,value = self.policies[role](image,voltage,**central[role])
+                for key,item in central[role].items():data[role][key].append(item.clone())
                 latent = dist.sample()
                 samples[role]=latent.tanh().cpu().numpy()
                 for key,item in [('image',image),('voltage',voltage),('latent',latent),
@@ -145,6 +190,7 @@ class PPOTrainer:
             done = res.terminated | res.truncated
             # Value the FINAL states before resetting time-limited/converged slots.
             next_inputs = self._inputs(res.obs) if self.config.gamma > 0 else None
+            next_central = self._central_inputs(res.obs) if next_inputs is not None else None
             for role in self.policies:
                 if role=='joint':
                     r = [res.reward['plunger']]
@@ -155,7 +201,7 @@ class PPOTrainer:
                     reward = res.reward[role].reshape(-1)
                     agents = self.n if role=='plunger' else self.n-1
                 reward = torch.as_tensor(reward,device=self.config.device,dtype=torch.float32)
-                next_value = self.policies[role](*next_inputs[role])[1] if next_inputs is not None else torch.zeros_like(reward)
+                next_value = self.policies[role](*next_inputs[role],**next_central[role])[1] if next_inputs is not None else torch.zeros_like(reward)
                 data[role]['reward'].append(reward.clone())
                 data[role]['next_value'].append(next_value.clone())
                 data[role]['terminated'].append(torch.as_tensor(np.repeat(res.terminated,agents),device=self.config.device))
@@ -178,15 +224,16 @@ class PPOTrainer:
         metrics = {}
         for role,b in batches.items():
             policy = self.policies[role]
+            central = {k:b[k] for k in ('central_image','central_voltage') if k in b}
             with torch.no_grad():
-                _,values = policy(b['image'],b['voltage'])
+                _,values = policy(b['image'],b['voltage'],**central)
                 adv = b.get('advantage', b['target']-values)
                 adv = (adv-adv.mean())/adv.std(correction=0).clamp_min(1e-8)
             totals = []; stop = False
             for _ in range(c.update_epochs):
                 order = torch.randperm(len(adv),device=c.device,generator=self.generator)
                 for idx in order.split(c.minibatch_size):
-                    dist,value = policy(b['image'][idx],b['voltage'][idx])
+                    dist,value = policy(b['image'][idx],b['voltage'][idx],**{k:v[idx] for k,v in central.items()})
                     logp = ActorCritic.log_prob(dist,b['latent'][idx])
                     delta = logp-b['logp'][idx]
                     ratio = delta.exp()
@@ -233,8 +280,10 @@ class PPOTrainer:
         state = torch.load(path,map_location=self.config.device,weights_only=True)
         if state['config']['mode'] != self.config.mode or state['use_barriers'] != self.use_barriers:
             raise ValueError('checkpoint policy mode/barrier roles differ')
-        if self.config.mode=='single' and state['n_dots'] != self.n:
-            raise ValueError('joint-agent checkpoint requires same dot count')
+        if state['config'].get('critic','local') != self.config.critic:
+            raise ValueError('checkpoint critic architecture differs')
+        if (self.config.mode=='single' or self.config.critic=='centralized') and state['n_dots'] != self.n:
+            raise ValueError('joint-agent/central-critic checkpoint requires same dot count')
         # Old checkpoints predate geometric alignment; preserve their semantics.
         self.config.canonical_images = state['config'].get('canonical_images', False)
         self.policies.load_state_dict(state['policies'])
