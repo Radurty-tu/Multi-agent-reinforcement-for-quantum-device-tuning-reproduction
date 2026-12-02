@@ -71,3 +71,9 @@ def test_dreamer_fresh_policies_evaluate_identically():
     torch.manual_seed(2)                     # unrelated RNG state must not matter
     r2 = evaluate_policy(ag.make_policy(), **kw)
     assert r1["score_curve"] == r2["score_curve"]
+
+
+def test_dreamer_rejects_manual_reset_envs():
+    env = make_env("stub", EnvConfig(n_dots=2, num_envs=2, img_size=16, terminate_radius=None, autoreset=False))
+    with pytest.raises(ValueError):
+        DreamerAgent(env, DreamerConfig(buffer_steps=100))

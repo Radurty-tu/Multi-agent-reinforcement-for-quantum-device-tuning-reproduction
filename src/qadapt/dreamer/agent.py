@@ -150,6 +150,8 @@ class DreamerAgent:
             # boundary belongs to the next episode, so the boundary transition's reward is masked;
             # genuine terminations would lose their supervision, hence they are disallowed.
             raise ValueError("DreamerAgent requires EnvConfig(terminate_radius=None)")
+        if not env.config.autoreset:
+            raise ValueError("DreamerAgent requires EnvConfig(autoreset=True)")
         torch.manual_seed(c.seed)
         self.rng = np.random.default_rng(c.seed)
         self.n = env.n_dots

@@ -70,7 +70,9 @@ def main():
 
     for n in sizes:
         # The trainer only needs an env to size its policies; shared weights are size-independent.
-        shell = make_env(args.env, EnvConfig(n_dots=n, num_envs=1, img_size=img, use_barriers=use_barriers))
+        # shell env only sizes the policies; no termination (required by Dreamer, harmless for others)
+        shell = make_env(args.env, EnvConfig(n_dots=n, num_envs=1, img_size=img, use_barriers=use_barriers,
+                                             terminate_radius=None))
         if "dreamer_config" in state:   # compact Dreamer-style agent (scripts/train_dreamer.py)
             from qadapt.dreamer import DreamerAgent, DreamerConfig
             agent = DreamerAgent(shell, DreamerConfig(**dict(state["dreamer_config"], device=device,
