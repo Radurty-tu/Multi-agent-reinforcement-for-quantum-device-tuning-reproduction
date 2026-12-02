@@ -4,15 +4,16 @@ An independent, scaled-down reimplementation of
 *Action-Factored Multi-Agent Reinforcement Learning for Scalable Quantum Device Tuning*
 (De Nicolo, Marchand et al., arXiv:2607.09422), built on the [QArray](https://github.com/b-vanstraaten/qarray) simulator.
 
-> Status: stage 0 done. The environment interface and a stub environment exist
-> ([docs/interface.md](docs/interface.md)). No physics simulator, training code or results yet.
+> Status: stage 1 done. Interface ([docs/interface.md](docs/interface.md)), a stub env, and the
+> QArray physics env ([docs/simulator.md](docs/simulator.md)). Training and baselines in progress;
+> no results yet.
 
 ## Layout
 
 ```
 docs/          paper notes and the environment interface contract
-src/qadapt/    env/ (interface, rewards, stub; QArray env to come), agents, virtualization
-scripts/       entry points for training / evaluation (to come)
+src/qadapt/    env/ (interface, rewards, stub, QArray env), rl/, baselines/
+scripts/       entry points (CSD figure; training / evaluation to come)
 tests/         pytest suite
 experiments/   run configs + metric summaries (heavy artifacts git-ignored)
 ```

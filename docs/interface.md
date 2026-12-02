@@ -39,8 +39,10 @@ CSD k is the scan obtained by sweeping plungers Pk (rows) and Pk+1 (columns).
 | `barrier_v` | (B, N−1) | float32 | current normalized voltage in [−1, 1] |
 | `csd` | (B, N−1, H, W) | float32 | raw pair scans, for virtualization (stage 4) and logging; policies should use the `*_img` keys |
 
-Images are not normalized beyond what the simulator produces; the encoder should normalize
-(e.g. per-image standardization). Per-agent tensors for a shared policy: reshape
+Images are not normalized beyond what the simulator produces. For the QArray env they are
+absolute sensor units, about [0, 1.3] (see [simulator.md](simulator.md#what-the-images-look-like));
+use a fixed affine normalization such as (x − 0.65) / 0.35. Do **not** standardize per image:
+flat scans (empty dots) would turn tiny noise into full-scale structure. Per-agent tensors for a shared policy: reshape
 `plunger_img` to (B·N, 2, H, W) and `plunger_v` to (B·N, 1).
 
 ## Actions
