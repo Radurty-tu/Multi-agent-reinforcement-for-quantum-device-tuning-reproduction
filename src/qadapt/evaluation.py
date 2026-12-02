@@ -42,7 +42,8 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
     obs = _stack([e.reset(seed=s) for e, s in zip(envs, eval_seeds(trials, seed))])
     radii = np.asarray(CONVERGENCE_RADII)
     first_hit = np.full((trials, len(radii)), -1, dtype=np.int64)
-    score_curve, joint_curve, reward_curve = [], [], []
+    score_curve, joint_curve, reward_curve, csd_curve = [], [], [], []
+    virt = {"virt_fallback": [], "virt_clipped": []}   # per-step fraction of trials (wrapped envs only)
     for t in range(1, max_steps + 1):
         actions = policy(obs)
         results = [e.step({k: v[i:i + 1] for k, v in actions.items()}) for i, e in enumerate(envs)]
@@ -53,6 +54,10 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
         joint_curve.append(float(res.info["best_joint_dist"].mean()))
         r = [res.reward["plunger"]] + ([res.reward["barrier"]] if use_barriers else [])
         reward_curve.append(float(np.concatenate(r, axis=1).mean()))
+        csd_curve.append(float(res.info["n_csd"].mean()))   # cumulative, includes the reset scan
+        for k in virt:
+            if k in res.info:
+                virt[k].append(float(np.mean(res.info[k])))
         obs = res.obs
     conv = first_hit > 0
     out = {
@@ -64,11 +69,16 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
         "mean_steps_converged": [float(first_hit[conv[:, j], j].mean()) if conv[:, j].any() else None
                                  for j in range(len(radii))],
         "csd_per_step": n_dots - 1,
+        "csd_curve": csd_curve,          # x-axis for the curves below: actual info["n_csd"]
         "score_curve": score_curve,
         "best_joint_dist_curve": joint_curve,
         "mean_reward_curve": reward_curve,
         "final_dist_frac_mean": float(res.info["dist_frac"].mean()),
     }
+    for k, curve in virt.items():
+        # None = not applicable (no virtualization wrapper); otherwise per-step rate and overall rate
+        out[f"{k}_rate_curve"] = curve or None
+        out[f"{k}_rate"] = float(np.mean(curve)) if curve else None
     return out
 
 

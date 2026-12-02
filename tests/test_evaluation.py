@@ -31,3 +31,10 @@ def test_do_nothing_policy_rarely_converges():
 def test_eval_seeds_disjoint_from_training_seeds():
     s = eval_seeds(100)
     assert len(set(s)) == 100 and min(s) >= 1_000_000
+
+
+def test_csd_curve_counts_reset_and_virt_fields_are_explicit():
+    hold = lambda obs: {"plunger": obs["plunger_v"], "barrier": obs["barrier_v"]}
+    res = evaluate_policy(hold, env_kind="stub", n_dots=4, trials=3, max_steps=3, img_size=8)
+    assert res["csd_curve"] == [6.0, 9.0, 12.0]           # (step + 1) * (N - 1)
+    assert res["virt_fallback_rate"] is None and res["virt_clipped_rate_curve"] is None

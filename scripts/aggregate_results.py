@@ -94,7 +94,8 @@ def main():
         lines.append(f"| {variant} | {n} dots | {len(res)} | " + " | ".join(fmt(conv[:, j]) for j in range(3)) + " | "
                      + " | ".join(fmt(steps[j], pct=False) for j in range(3)) + " | "
                      + f"{np.mean([r['score_curve'][-1] for r in res]):.3f} |")
-        curves[(variant, n)] = np.mean([r["best_joint_dist_curve"] for r in res], axis=0)
+        curves[(variant, n)] = (np.asarray(res[0].get("csd_curve") or np.arange(1, 101) * (n - 1)),
+                                np.mean([r["best_joint_dist_curve"] for r in res], axis=0))
 
     if args.floor:
         for r in load_jsonl(Path(args.floor)):
@@ -102,7 +103,9 @@ def main():
                 lines.append(f"| centre floor | {r['n_dots']} dots | – | "
                              + " | ".join(f"{100 * c:.0f}" for c in r["convergence_rate"]) + " | – | – | – | "
                              + f"{r['score_curve'][-1]:.3f} |")
-                curves[("centre floor", r["n_dots"])] = np.asarray(r["best_joint_dist_curve"])
+                curves[("centre floor", r["n_dots"])] = (
+                    np.asarray(r.get("csd_curve") or np.arange(1, 101) * (r["n_dots"] - 1)),
+                    np.asarray(r["best_joint_dist_curve"]))
 
     # ---------------------------------------------------------------- zero-shot table
     zs_rows = [(k, m, v) for k, d in zero_shot.items() for m, v in sorted(d.items()) if m != k[1]]
@@ -117,8 +120,7 @@ def main():
 
     # ---------------------------------------------------------------- figures
     fig, ax = plt.subplots(1, 2, figsize=(12, 4))
-    for (variant, n), c in sorted(curves.items()):
-        csd = np.arange(1, len(c) + 1) * (n - 1)
+    for (variant, n), (csd, c) in sorted(curves.items()):
         ax[0].plot(csd, c, label=f"{variant} ({n} dots)")
     ax[0].set_xlabel("CSD acquisitions"); ax[0].set_ylabel("best simultaneous mean distance (frac. of range)")
     ax[0].set_yscale("log"); ax[0].set_title("Test devices: best joint distance vs measurements")

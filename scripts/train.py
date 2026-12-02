@@ -67,6 +67,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--eval-every", type=int, default=10)
     ap.add_argument("--eval-trials", type=int, default=32)
+    ap.add_argument("--validation-seed", type=int, default=7,
+                    help="eval_seeds(seed) block for checkpoint selection; same for every training seed")
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--out", default=str(REPO / "experiments"))
     args = ap.parse_args()
@@ -119,8 +121,8 @@ def main():
 
         if it % args.eval_every == 0 or it == args.iterations:
             res = evaluate_policy(policy, env_kind=args.env, n_dots=args.n_dots, trials=args.eval_trials,
-                                  img_size=args.img_size, use_barriers=use_barriers, seed=args.seed,
-                                  wrap=wrap)
+                                  img_size=args.img_size, use_barriers=use_barriers,
+                                  seed=args.validation_seed, wrap=wrap)
             res["iteration"] = it
             with open(run_dir / "evals.jsonl", "a") as f:
                 f.write(json.dumps(res) + "\n")
