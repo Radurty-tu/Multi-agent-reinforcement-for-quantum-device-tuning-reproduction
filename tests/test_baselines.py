@@ -58,3 +58,19 @@ def test_suite_eval_protocol_uses_identical_evaluation_device_seeds(tmp_path):
     runs,_=run_suite(tmp_path/'matched',kind='stub',dots=(2,),methods=('random',),
                      budget=2,img_size=16,eval_protocol=True,eval_trials=2,eval_seed=9)
     assert [r['seed'] for r in runs]==eval_seeds(2,9)
+
+
+def test_suite_reward_coordinate_option_reaches_actual_objective(tmp_path):
+    import json
+    pytest.importorskip("qarray")
+    from qadapt.baselines.benchmark import run_suite
+    outputs={}
+    for mode in ('gate','dot'):
+        outputs[mode]=run_suite(tmp_path/mode,kind='qarray',dots=(2,),seeds=(5,),
+                                methods=('random',),budget=3,img_size=16,reward_mode=mode)[0][0]
+        assert outputs[mode]['reward_mode']==mode
+        assert outputs[mode]['env']['reward_mode']==mode
+        assert json.loads((tmp_path/mode/'config.json').read_text())['reward_mode']==mode
+    for a,b in zip(outputs['gate']['records'],outputs['dot']['records']):
+        np.testing.assert_array_equal(a['dist_frac'],b['dist_frac'])
+    assert any(abs(a['reward']-b['reward'])>1e-8 for a,b in zip(outputs['gate']['records'],outputs['dot']['records']))

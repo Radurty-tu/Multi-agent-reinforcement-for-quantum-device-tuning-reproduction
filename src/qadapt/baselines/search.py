@@ -99,6 +99,7 @@ def run_search(env, method='random', budget=100, seed=0):
         pass
     best = int(np.argmax(ys))
     return {'method': method, 'seed': seed, 'budget': budget,
+            'reward_mode':getattr(env.config, 'reward_mode', 'gate'),
             'objective': 'current mean shaped reward over active agents (reward oracle)',
             'queries_used': len(records), 'best_reward': ys[best],
             'best_action': xs[best].tolist(), 'records': records}

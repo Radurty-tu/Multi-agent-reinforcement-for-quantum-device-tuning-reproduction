@@ -121,3 +121,14 @@ remain unchanged. A raw-scan legacy environment can declare
 `plunger_images_canonical=False`; otherwise the current canonical contract is
 assumed. Conversion is applied only when provided and required orientations differ.
 Both legacy roundtrip and no-double-transposition tests cover this compatibility.
+
+## Reward coordinates
+
+The baseline suite accepts `--reward-mode gate` (legacy default) or `--reward-mode dot`.
+The selected mode is passed to the environment and saved in every run record.
+All algorithms optimize the current mean shaped reward provided by that mode.
+The corrected device-coordinate study uses `dot` for both learned and classical
+controllers; historical gate-mode runs remain separate diagnostics.
+Physical-voltage convergence criteria remain unchanged, so successful convergence
+can be compared without conflating the two reward definitions. Changes of objective
+do not establish any empirical method advantage until the results are measured.
