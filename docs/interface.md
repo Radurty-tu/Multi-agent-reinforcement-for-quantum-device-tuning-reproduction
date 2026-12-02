@@ -110,6 +110,12 @@ trains on. This is reward-oracle access and is labelled so in results. They neve
 `score` (it depends on query history) or target vectors. Every objective evaluation, including
 finite-difference probes for L-BFGS, is one `step()` = N−1 CSDs, counted in `n_csd`.
 
+## Gate ranges
+
+`env.gate_ranges()` returns (B, 2N−1) tuning ranges in simulator volts. This is public instrument
+metadata (the voltage limits an experimenter sets), used by the virtualization wrapper to convert
+between normalized and physical units. It carries no target information.
+
 ## Ground truth
 
 `env.ground_truth()` returns hidden simulator quantities (at least `target_v`, `lever_arm`,

@@ -4,9 +4,10 @@ An independent, scaled-down reimplementation of
 *Action-Factored Multi-Agent Reinforcement Learning for Scalable Quantum Device Tuning*
 (De Nicolo, Marchand et al., arXiv:2607.09422), built on the [QArray](https://github.com/b-vanstraaten/qarray) simulator.
 
-> Status: stage 1 done. Interface ([docs/interface.md](docs/interface.md)), a stub env, and the
-> QArray physics env ([docs/simulator.md](docs/simulator.md)). Training and baselines in progress;
-> no results yet.
+> Status: stages 0, 1 and 4 done: interface ([docs/interface.md](docs/interface.md)), QArray
+> physics env ([docs/simulator.md](docs/simulator.md)), gate virtualization
+> ([docs/virtualization.md](docs/virtualization.md)). PPO training and baselines in progress;
+> no tuning results yet.
 
 ## Layout
 
@@ -39,6 +40,12 @@ python scripts/plot_csd_examples.py
 
 # Train shared-parameter PPO (IPPO, no virtualization) on 2 dots, plungers only
 python scripts/train.py --env qarray --n-dots 2 --no-barriers --iterations 200 --run-id ippo-n2
+
+# Virtualization: train f_virt, validate the Kalman estimator, then train QADAPT
+python scripts/train_fvirt.py --img-size 32 --out experiments/fvirt-h32-s0
+python scripts/eval_virtualization.py experiments/fvirt-h32-s0/fvirt.pt --n-dots 4
+python scripts/train.py --env qarray --n-dots 4 --img-size 32 --virt kalman \
+    --fvirt experiments/fvirt-h32-s0/fvirt.pt --run-id qadapt-n4
 
 # Evaluate a checkpoint (paper Table 1 protocol), zero-shot on other array sizes
 python scripts/evaluate.py experiments/ippo-n2/best.pt --n-dots 2 3 4 --trials 100

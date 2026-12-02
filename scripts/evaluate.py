@@ -20,6 +20,7 @@ import torch
 from qadapt.env import EnvConfig, make_env
 from qadapt.evaluation import center_policy, evaluate_policy, format_summary
 from qadapt.rl import PPOConfig, PPOTrainer
+from qadapt.virtualization.wrapper import VirtualizedEnv, load_fvirt
 
 
 def main():
@@ -57,6 +58,11 @@ def main():
     img = args.img_size or meta["args"]["img_size"]
     sizes = args.n_dots or [state["n_dots"]]
     cfg = dict(state["config"], device=device)
+    virt = meta["args"].get("virt", "none")
+    fvirt = load_fvirt(meta["args"]["fvirt"], device) if virt in ("kalman", "cnn") else None
+
+    def wrap(e):
+        return e if virt == "none" else VirtualizedEnv(e, mode=virt, fvirt=fvirt, device=device)
 
     for n in sizes:
         # The trainer only needs an env to size its policies; shared weights are size-independent.
@@ -65,8 +71,8 @@ def main():
         trainer.load(ckpt)
         res = evaluate_policy(lambda o: trainer.act(o, deterministic=True), env_kind=args.env, n_dots=n,
                               trials=args.trials, max_steps=args.max_steps, img_size=img,
-                              use_barriers=use_barriers, seed=args.seed)
-        res.update(checkpoint=str(ckpt), trained_n_dots=state["n_dots"], zero_shot=n != state["n_dots"])
+                              use_barriers=use_barriers, seed=args.seed, wrap=wrap)
+        res.update(virt=virt, checkpoint=str(ckpt), trained_n_dots=state["n_dots"], zero_shot=n != state["n_dots"])
         with open(ckpt.parent / f"eval_{ckpt.stem}.jsonl", "a") as f:
             f.write(json.dumps(res) + "\n")
         print(format_summary(res) + ("  [zero-shot]" if res["zero_shot"] else ""), flush=True)

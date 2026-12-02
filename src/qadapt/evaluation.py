@@ -14,7 +14,7 @@ Also records the mean score / best joint distance as a function of CSD acquisiti
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Callable, Dict
+from typing import Callable, Dict, Optional
 
 import numpy as np
 
@@ -26,16 +26,19 @@ EVAL_SEED_OFFSET = 1_000_000  # evaluation devices never overlap training seeds
 def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarray]], *,
                     env_kind: str = "qarray", n_dots: int = 4, trials: int = 100,
                     max_steps: int = 100, img_size: int = 48, use_barriers: bool = True,
-                    seed: int = 0) -> Dict:
+                    seed: int = 0, wrap: Optional[Callable] = None) -> Dict:
     """Run ``trials`` devices; ``policy(obs) -> actions`` is called on the stacked batch.
 
     Trial i is a single-device env reset with seed ``eval_seeds(trials, seed)[i]``, so classical
     baselines (which run one device at a time) can be evaluated on exactly the same devices and
-    start voltages by resetting with the same seeds.
+    start voltages by resetting with the same seeds. ``wrap(env) -> env`` is applied to each trial
+    env (e.g. a VirtualizedEnv for QADAPT).
     """
     cfg = EnvConfig(n_dots=n_dots, num_envs=1, img_size=img_size, max_steps=max_steps,
                     terminate_radius=None, use_barriers=use_barriers, autoreset=False)
     envs = [make_env(env_kind, cfg) for _ in range(trials)]
+    if wrap is not None:
+        envs = [wrap(e) for e in envs]
     obs = _stack([e.reset(seed=s) for e, s in zip(envs, eval_seeds(trials, seed))])
     radii = np.asarray(CONVERGENCE_RADII)
     first_hit = np.full((trials, len(radii)), -1, dtype=np.int64)

@@ -141,6 +141,11 @@ class BatchedTuningEnv:
         self._measure(all_idx)  # every env takes a new measurement cycle (fresh episode on done slots)
         return StepResult(self._obs(), reward, terminated, truncated, info)
 
+    def gate_ranges(self) -> np.ndarray:
+        """(B, 2N-1) tuning range of each gate in simulator volts. Public instrument metadata (the
+        voltage limits an experimenter sets), not target information; normalized +-1 = range ends."""
+        return self._range.astype(np.float32).copy()
+
     def ground_truth(self) -> Dict[str, np.ndarray]:
         gt = {
             "target_v": self._target.astype(np.float32),

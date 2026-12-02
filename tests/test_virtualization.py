@@ -1,0 +1,92 @@
+import numpy as np
+import pytest
+
+pytest.importorskip("qarray")
+torch = pytest.importorskip("torch")
+
+from qadapt.env import EnvConfig, check_step, make_env  # noqa: E402
+from qadapt.virtualization.data import generate, pair_labels  # noqa: E402
+from qadapt.virtualization.kalman import CrosstalkKalman  # noqa: E402
+from qadapt.virtualization.model import FVirt  # noqa: E402
+from qadapt.virtualization.wrapper import VirtualizedEnv  # noqa: E402
+
+
+def _cfg(**kw):
+    base = dict(n_dots=3, num_envs=2, img_size=16, seed=0, terminate_radius=None)
+    base.update(kw)
+    return EnvConfig(**base)
+
+
+def test_pair_labels_and_masks():
+    ct = np.arange(16, dtype=float).reshape(4, 4)
+    y, m = pair_labels(ct, 0)
+    assert y[:3].tolist() == [ct[0, 1], ct[1, 0], ct[2, 0]] and m.tolist() == [True, True, True, False]
+    y, m = pair_labels(ct, 2)
+    assert y[[0, 1, 3]].tolist() == [ct[2, 3], ct[3, 2], ct[1, 3]] and m.tolist() == [True, True, False, True]
+
+
+def test_generate_shapes():
+    d = generate(3, configs_per_device=2, n_dots=4, img_size=16, seed=0)
+    assert d["X"].shape == (18, 1, 16, 16) and d["Y"].shape == (18, 4) and d["mask"].shape == (18, 4)
+
+
+def test_kalman_shrinks_variance_and_moves_toward_observation():
+    kf = CrosstalkKalman(1, 3)
+    var0, mean0 = kf.var.copy(), kf.mean.copy()
+    y = np.full((1, 2, 4), 0.9)
+    lv = np.full((1, 2, 4), np.log(1e-3))
+    for _ in range(5):
+        kf.update(y, lv)
+    assert np.all(kf.var < var0)
+    assert np.all(np.abs(kf.mean - 0.9) < np.abs(mean0 - 0.9))
+    kf.reset()
+    assert np.allclose(kf.var, var0) and np.allclose(kf.mean, mean0)
+
+
+def test_kalman_ignores_very_uncertain_observations():
+    kf = CrosstalkKalman(1, 2)
+    mean0 = kf.mean.copy()
+    kf.update(np.full((1, 1, 4), 5.0), np.full((1, 1, 4), 1.0 + np.log(1e6)))
+    assert np.allclose(kf.mean, mean0, atol=1e-4)
+
+
+def test_identity_mode_reproduces_plain_env():
+    a, b = make_env("qarray", _cfg()), VirtualizedEnv(make_env("qarray", _cfg()), mode="identity")
+    oa, ob = a.reset(), b.reset()
+    rng = np.random.default_rng(0)
+    for _ in range(3):
+        act = {"plunger": rng.uniform(-1, 1, (2, 3)), "barrier": rng.uniform(-1, 1, (2, 2))}
+        ra, rb = a.step(act), b.step(act)
+        for k in ra.obs:
+            assert np.allclose(ra.obs[k], rb.obs[k])
+        assert np.allclose(ra.reward["plunger"], rb.reward["plunger"])
+
+
+def test_oracle_virtual_move_changes_only_own_dot():
+    """With the true Φ, an agent's intended move shifts only its own dot's continuous charge."""
+    env = VirtualizedEnv(make_env("qarray", _cfg(num_envs=1)), mode="oracle")
+    obs = env.reset()
+    ct = env.ground_truth()["crosstalk"][0].astype(float)
+    rng_p = env.gate_ranges()[0, :3].astype(float)
+    v0 = obs["plunger_v"][0].astype(float)
+    a = v0.copy()
+    a[1] = np.clip(v0[1] + 0.02, -1, 1)
+    res = env.step({"plunger": a[None], "barrier": obs["barrier_v"]})
+    dv_sim = (res.obs["plunger_v"][0] - v0) * rng_p / 2.0
+    dn = ct @ dv_sim
+    assert abs(dn[1]) > 0.5 and np.allclose(dn[[0, 2]], 0.0, atol=1e-3)
+    assert not np.isclose(res.obs["plunger_v"][0, 0], v0[0])  # neighbours were compensated
+
+
+@pytest.mark.parametrize("mode", ["kalman", "cnn"])
+def test_learned_modes_satisfy_contract(mode):
+    cfg = _cfg(num_envs=3, autoreset=True, max_steps=2)
+    env = VirtualizedEnv(make_env("qarray", cfg), mode=mode, fvirt=FVirt())
+    env.reset()
+    rng = np.random.default_rng(1)
+    for _ in range(3):
+        res = env.step({"plunger": rng.uniform(-1, 1, (3, 3)), "barrier": rng.uniform(-1, 1, (3, 2))})
+        check_step(res, cfg)
+        assert "virt_abs_err" in res.info
+    phi = env.phi()
+    assert phi.shape == (3, 3, 3) and np.allclose(phi[:, np.arange(3), np.arange(3)], 1.0)

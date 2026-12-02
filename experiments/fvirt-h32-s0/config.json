@@ -1,0 +1,9 @@
+{
+  "img_size": 32,
+  "train_devices": 8000,
+  "val_devices": 800,
+  "epochs": 20,
+  "seed": 0,
+  "device": "cuda",
+  "out": "experiments/fvirt-h32-s0"
+}

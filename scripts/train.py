@@ -22,6 +22,7 @@ import torch
 from qadapt.env import EnvConfig, make_env
 from qadapt.evaluation import evaluate_policy, format_summary
 from qadapt.rl import PPOConfig, PPOTrainer
+from qadapt.virtualization.wrapper import MODES, VirtualizedEnv, load_fvirt
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -54,6 +55,9 @@ def main():
     ap.add_argument("--terminate-radius", type=float, default=0.02)
     ap.add_argument("--no-barriers", action="store_true", help="hold barriers at target (plungers only)")
     ap.add_argument("--mode", default="shared", choices=["shared", "single"])
+    ap.add_argument("--virt", default="none", choices=["none", *MODES],
+                    help="virtual-gate wrapper: kalman = QADAPT, cnn = w/o Kalman, none = IPPO")
+    ap.add_argument("--fvirt", default=None, help="f_virt checkpoint (needed for --virt kalman/cnn)")
     ap.add_argument("--iterations", type=int, default=100)
     ap.add_argument("--rollout-steps", type=int, default=32)
     ap.add_argument("--minibatch-size", type=int, default=2048)
@@ -80,7 +84,12 @@ def main():
     ppo_cfg = PPOConfig(rollout_steps=args.rollout_steps, minibatch_size=args.minibatch_size,
                         update_epochs=args.update_epochs, learning_rate=args.lr, mode=args.mode,
                         device=device, seed=args.seed)
-    env = make_env(args.env, env_cfg)
+    fvirt = load_fvirt(args.fvirt, device) if args.virt in ("kalman", "cnn") else None
+
+    def wrap(e):
+        return e if args.virt == "none" else VirtualizedEnv(e, mode=args.virt, fvirt=fvirt, device=device)
+
+    env = wrap(make_env(args.env, env_cfg))
     trainer = PPOTrainer(env, ppo_cfg)
 
     meta = {
@@ -110,7 +119,8 @@ def main():
 
         if it % args.eval_every == 0 or it == args.iterations:
             res = evaluate_policy(policy, env_kind=args.env, n_dots=args.n_dots, trials=args.eval_trials,
-                                  img_size=args.img_size, use_barriers=use_barriers, seed=args.seed)
+                                  img_size=args.img_size, use_barriers=use_barriers, seed=args.seed,
+                                  wrap=wrap)
             res["iteration"] = it
             with open(run_dir / "evals.jsonl", "a") as f:
                 f.write(json.dumps(res) + "\n")
