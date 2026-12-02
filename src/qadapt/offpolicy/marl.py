@@ -9,6 +9,7 @@ The paper only names the algorithms (Lowe et al. 2017; Peng et al. 2021) and rep
     and no target networks are needed. Replay buffer, Gaussian exploration noise with linear decay.
   * MADDPG: centralized critic per agent Q_i(o_i, a_i, mean_{j != i}[enc(o_j), a_j]), shared across
     agents with a role one-hot; trained on r_i. Mean pooling keeps it independent of array size.
+    Actor loss: grad of Q_i w.r.t. agent i's own action only (other actions detached), as in MADDPG.
   * FACMAC: per-agent utilities Q_i(o_i, a_i) mixed by a monotonic hypernetwork mixer conditioned on
     the mean-pooled encoding of all agents: Q_tot = sum_i w_i(s) Q_i + b(s), w_i >= 0; trained on the
     team reward sum_i r_i; actors are updated through Q_tot with all agents' current actions.
@@ -192,14 +193,17 @@ class OffPolicyTrainer:
         return float(r.mean()), episodes
 
     # ------------------------------------------------------------------ learning
-    def _q(self, img, v, a):
-        """Per-agent Q values (B, A) and encodings (B, A, 128) for the given joint action."""
+    def _q(self, img, v, a, others_a=None):
+        """Per-agent Q values (B, A) and encodings (B, A, 128) for the given joint action.
+        ``others_a`` (MADDPG actor loss) supplies the actions used in the other-agents pool, so the
+        caller can detach them: each agent's actor is then differentiated only through its own Q_i
+        and its own action, as in MADDPG."""
         B, A = v.shape[:2]
         e = self.critic.encode(img.flatten(0, 1).float(), v.flatten(0, 1)).view(B, A, -1)
         role = self.role[None].expand(B, A, 2)
         others = None
         if self.critic.pooled:
-            ea = torch.cat([e, a], dim=-1)
+            ea = torch.cat([e, a if others_a is None else others_a], dim=-1)
             others = (ea.sum(1, keepdim=True) - ea) / max(1, A - 1)
             others = others.flatten(0, 1)
         q = self.critic(e.flatten(0, 1), a.flatten(0, 1), role.flatten(0, 1), others).view(B, A)
@@ -224,7 +228,8 @@ class OffPolicyTrainer:
         self.opt_critic.step()
         # actors: maximize Q with all agents' current actions (centralized policy gradient)
         a_new = self._actor_out(img, v)
-        q_new, e_new = self._q(img, v, a_new)
+        # MADDPG: other agents' actions enter Q_i as fixed inputs (detached); FACMAC: joint gradient
+        q_new, e_new = self._q(img, v, a_new, others_a=a_new.detach() if self.mixer is None else None)
         actor_obj = q_new.mean() if self.mixer is None else self.mixer(q_new, e_new, e_new.mean(1)).mean()
         self.opt_actor.zero_grad(set_to_none=True)
         (-actor_obj).backward()

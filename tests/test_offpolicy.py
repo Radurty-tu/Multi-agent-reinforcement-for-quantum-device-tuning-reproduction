@@ -46,3 +46,22 @@ def test_critic_learns_immediate_reward_on_fixed_batch():
         t.collect_step()
     losses = [t.update()["critic_loss"] for _ in range(60)]
     assert np.mean(losses[-10:]) < np.mean(losses[:10])
+
+
+def test_maddpg_actor_gradient_has_no_path_through_other_agents_actions():
+    """Codex review: agent i's action must not receive gradient via other agents' Q_j."""
+    t = _trainer("maddpg", barriers=False)
+    for _ in range(4):
+        t.collect_step()
+    idx = np.arange(4)
+    img = torch.as_tensor(t.buf["img"][idx]).float()
+    v = torch.as_tensor(t.buf["v"][idx])
+    a = torch.zeros(4, t.A, 1, requires_grad=True)
+    q, _ = t._q(img, v, a, others_a=a.detach())
+    q[:, 0].sum().backward()                         # Q of agent 0 only
+    g = a.grad[:, :, 0]
+    assert torch.all(g[:, 0] != 0) and torch.all(g[:, 1:] == 0)
+    a2 = torch.zeros(4, t.A, 1, requires_grad=True)  # without detaching, the cross path exists
+    q2, _ = t._q(img, v, a2)
+    q2[:, 0].sum().backward()
+    assert torch.any(a2.grad[:, 1:, 0] != 0)

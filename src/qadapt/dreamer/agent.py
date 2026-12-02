@@ -145,6 +145,11 @@ class DreamerAgent:
     def __init__(self, env, config: DreamerConfig | None = None):
         self.env, self.c = env, config or DreamerConfig()
         c, dev = self.c, self.c.device
+        if env.config.terminate_radius is not None:
+            # Convention [ours]: episodes only truncate. With autoreset, the observation after a
+            # boundary belongs to the next episode, so the boundary transition's reward is masked;
+            # genuine terminations would lose their supervision, hence they are disallowed.
+            raise ValueError("DreamerAgent requires EnvConfig(terminate_radius=None)")
         torch.manual_seed(c.seed)
         self.rng = np.random.default_rng(c.seed)
         self.n = env.n_dots

@@ -37,3 +37,37 @@ def test_dreamer_checkpoint_roundtrip(tmp_path):
     obs = ag.env.reset(seed=3)
     a1, a2 = ag.make_policy()(obs), ag2.make_policy()(obs)
     assert np.allclose(a1["plunger"], a2["plunger"], atol=1e-5)
+
+
+def test_dreamer_rejects_terminating_envs():
+    env = make_env("stub", EnvConfig(n_dots=2, num_envs=2, img_size=16, terminate_radius=0.02))
+    with pytest.raises(ValueError):
+        DreamerAgent(env, DreamerConfig(buffer_steps=100))
+
+
+def test_dreamer_rewards_are_aligned_with_env_transitions():
+    ag = _agent()
+    rewards = []
+    orig_step = ag.env.step
+
+    def spy(actions):
+        res = orig_step(actions)
+        rewards.append(res.reward["plunger"].mean(1).copy())
+        return res
+    ag.env.step = spy
+    for _ in range(5):
+        ag.collect_step()
+    for t in range(5):                       # reward of action at row t is stored on row t + 1
+        assert np.allclose(ag.buf["r"][t + 1], rewards[t])
+
+
+def test_dreamer_fresh_policies_evaluate_identically():
+    ag = _agent()
+    for _ in range(15):
+        ag.train_step()
+    kw = dict(env_kind="stub", n_dots=3, trials=3, max_steps=4, img_size=16, use_barriers=False)
+    torch.manual_seed(1)
+    r1 = evaluate_policy(ag.make_policy(), **kw)
+    torch.manual_seed(2)                     # unrelated RNG state must not matter
+    r2 = evaluate_policy(ag.make_policy(), **kw)
+    assert r1["score_curve"] == r2["score_curve"]

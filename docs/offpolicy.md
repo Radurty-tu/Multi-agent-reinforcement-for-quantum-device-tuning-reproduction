@@ -16,7 +16,7 @@ All choices are **[ours]**:
   agents' current actions (centralized policy gradient).
 * Replay buffer 50k transitions, batch 128, 2k uniform warm-up steps, Gaussian exploration noise
   0.3 → 0.05 over 50k steps, Adam (actor 3e-4, critic 1e-3), gradient clipping 10, 16 parallel envs.
-* **Budget: 100k environment steps** (paper: 500k) because of the deadline; stated with results.
+* **Budget: 64k environment steps**, matching the PPO runs (500 iterations × 8 steps × 16 envs); paper: 500k.
 
 Sanity check (stub env, 2 dots, plungers only, 20k steps, 32 validation devices): both reach
 100 / 100 / 100 % convergence at 2 / 5 / 10 % (centre floor 0 / 3 / 12 %), so the implementations

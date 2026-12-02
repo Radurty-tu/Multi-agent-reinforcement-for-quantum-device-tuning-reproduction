@@ -19,3 +19,14 @@ Development note: with a per-pixel-mean reconstruction loss the latents collapse
 fixed it. Stub sanity check (2 dots, plungers only, 20k steps, 32 devices): best 3 / 12 / 31 %
 convergence at 2 / 5 / 10 % vs centre floor 0 / 3 / 12 %; it learns, but far more slowly than the
 model-free agents, consistent with the paper's finding that DreamerV3 is slower than QADAPT.
+
+Conventions (after review):
+* **Evaluation is deterministic:** actor mean and the *modal* posterior latent (no sampling), with
+  a fresh recurrent state per evaluation (`make_policy()`); repeated evaluations are identical
+  regardless of unrelated RNG state (tested).
+* **Episodes only truncate** (`terminate_radius=None` is enforced). With autoreset, the observation
+  after an episode boundary belongs to the next episode, so the boundary transition's reward is
+  masked (1 of 50 transitions per episode); genuine terminations would lose supervision and are
+  therefore disallowed rather than silently mishandled. Reward alignment is tested against the
+  env's actual rewards.
+* Budget 64k environment steps, matching the PPO runs.
