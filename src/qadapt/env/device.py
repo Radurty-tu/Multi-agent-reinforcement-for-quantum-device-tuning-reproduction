@@ -21,6 +21,8 @@ CDD_CLIP = (0.01, 0.40)
 SENSOR_OCCUPANCY = 0.53     # paper Table 2
 MAX_WHITE_NOISE = 0.05      # paper Table 3
 SENSOR_DECAY = 0.3          # sensor coupling decay per dot beyond the scanned pair [ours]
+TUNNEL_TARGET = 0.15        # inter-dot tunnel coupling at the barrier target, energy units [ours]
+TUNNEL_CLIP = (0.002, 1.0)
 
 
 @dataclass
@@ -52,6 +54,11 @@ class Device:
         c[i, i + 1] = c[i + 1, i] = nn
         return c
 
+    def tunnel(self, vb: np.ndarray) -> np.ndarray:
+        """(N-1,) inter-dot tunnel couplings; exponential in barrier voltage like the paper's
+        'base tunnel coupling + exponential factor', with a fixed target value [ours]."""
+        return np.clip(TUNNEL_TARGET * np.exp(self.kappa * (vb - self.vb_target)), *TUNNEL_CLIP)
+
     def model(self, vb: np.ndarray):
         return DotArray(Cdd=self.cdd(vb), Cgd=self.cgd, algorithm="default", implementation="rust",
                         charge_carrier="e", T=0.0)
@@ -63,7 +70,10 @@ class Device:
         return self.cgd[:, : self.n] * self.scale[None, :]
 
 
-def sample_device(n: int, rng: np.random.Generator) -> Device:
+def sample_device(n: int, rng: np.random.Generator, sensor_asymmetry: bool = False) -> Device:
+    """Random device per paper Table 2. ``sensor_asymmetry`` (used with tunnel coupling): each pair's
+    sensor sits closer to one of its two dots, so inter-dot transitions are visible [ours]. The extra
+    random draws happen only when enabled, so default device streams are unchanged."""
     G = 2 * n - 1
     cgd = np.zeros((n, G))
     for i in range(n):
@@ -83,6 +93,10 @@ def sample_device(n: int, rng: np.random.Generator) -> Device:
         for j in range(n):
             dist = 0 if j in (k, k + 1) else min(abs(j - k), abs(j - k - 1))
             cds[k, j] = rng.uniform(0.035, 0.05) * SENSOR_DECAY**dist
+    if sensor_asymmetry:
+        for k in range(n - 1):
+            far = k + rng.integers(2)                       # the pair dot farther from the sensor
+            cds[k, far] *= rng.uniform(0.0, 0.3)
     dev = Device(
         n=n, cgd=cgd, cdd2=cdd2,
         kappa=rng.uniform(0.15, 0.30, n - 1), vb_target=np.zeros(n - 1),
@@ -125,9 +139,44 @@ def _telegraph(shape, p: float, amp: float, rng: np.random.Generator) -> np.ndar
     return amp * state.reshape(shape)
 
 
+def _interdot_mixing(dev: Device, v: np.ndarray, q: np.ndarray, vb: np.ndarray, cds: np.ndarray):
+    """Tunnel-coupling broadening of inter-dot transitions (two-level anticrossing) [ours].
+
+    For each adjacent pair j and each pixel, the competing state moves one charge between dots j
+    and j+1. With detuning ε = F(alt) − F(q) ≥ 0 (QArray's energy F) and tunnel coupling t_j,
+    the excited-state weight is p = ½(1 − ε/√(ε² + 4t²)); the sensor sees the weighted mixture.
+    v: (L, H, H, G) gate voltages (QArray units), q: (L, H, H, N) charges, cds: (L, N).
+    Returns the sensor-potential correction (L, H, H)."""
+    n = dev.n
+    cdd = dev.cdd(vb)
+    ci = np.linalg.inv(np.diag(cdd.sum(1) + dev.cgd.sum(1)) - cdd)
+    r = q - np.einsum("lhwg,ng->lhwn", v, dev.cgd)            # n - C_gd v
+    cir = np.einsum("lhwn,nm->lhwm", r, ci)
+    t = dev.tunnel(vb)
+    dx = np.zeros(q.shape[:3])
+    for j in range(n - 1):
+        delta = np.zeros(n)
+        delta[j], delta[j + 1] = 1.0, -1.0
+        quad = delta @ ci @ delta
+        lin = cir @ delta                                     # δᵀ C⁻¹ r
+        eps_p, eps_m = quad + 2 * lin, quad - 2 * lin         # F(q ± δ) − F(q)
+        ok_p = q[..., j + 1] >= 1                             # q + δ needs a charge on dot j+1
+        ok_m = q[..., j] >= 1
+        eps_p = np.where(ok_p, eps_p, np.inf)
+        eps_m = np.where(ok_m, eps_m, np.inf)
+        use_p = eps_p <= eps_m
+        eps = np.clip(np.where(use_p, eps_p, eps_m), 0.0, None)
+        with np.errstate(invalid="ignore"):
+            p = np.where(np.isfinite(eps), 0.5 * (1.0 - eps / np.sqrt(eps**2 + 4 * t[j] ** 2)), 0.0)
+        sens = cds[:, j] - cds[:, j + 1]                      # sensor change for q + δ
+        dx += p * np.where(use_p, 1.0, -1.0) * sens[:, None, None]
+    return dx
+
+
 def render_csds(dev: Device, model, vp_sim: np.ndarray, vb: np.ndarray, img_size: int,
-                rng: np.random.Generator) -> np.ndarray:
+                rng: np.random.Generator, tunnel_coupling: bool = False) -> np.ndarray:
     """All N-1 pair CSDs for one device at plunger voltages vp_sim (sim volts) and barriers vb.
+    ``tunnel_coupling`` adds barrier-controlled broadening of inter-dot lines (docs/simulator.md).
     Returns (N-1, H, H) float32."""
     n, H = dev.n, img_size
     dist = np.abs(vp_sim - dev.vp_target)
@@ -151,6 +200,9 @@ def render_csds(dev: Device, model, vp_sim: np.ndarray, vb: np.ndarray, img_size
         q = q.reshape(len(live), H, H, n)
         # sensor k couples to dots via cds[k]; potential relative to the window-centre charge state
         x = SENSOR_OCCUPANCY + np.einsum("lhwn,ln->lhw", q - charges[:, -1][:, None, None, :], dev.cds[live])
+        if tunnel_coupling:
+            v_live = pts[:, :-1].reshape(len(live), H, H, 2 * n - 1)
+            x = x + _interdot_mixing(dev, v_live, q, vb, dev.cds[live])
         x = x + _telegraph(x.shape, dev.tel_p, dev.tel_amp, rng)
         m = np.arange(-2, 3)[:, None, None, None]
         signal = (1.0 / (1.0 + ((x[None] - m - 0.5) / dev.peak_width) ** 2)).sum(0)

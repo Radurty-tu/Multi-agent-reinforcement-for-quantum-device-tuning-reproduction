@@ -152,3 +152,26 @@ def test_dot_reward_is_one_at_target_and_invalid_mode_rejected():
     assert np.allclose(env.step(_oracle(env)).reward["plunger"], 1.0, atol=1e-4)
     with pytest.raises(ValueError):
         make_env("qarray", EnvConfig(reward_mode="charge"))
+
+
+def test_tunnel_option_off_keeps_default_devices_and_images():
+    """Opt-in physics must not change default device streams (reproducibility of earlier runs)."""
+    a = sample_device(3, np.random.default_rng(21))
+    b = sample_device(3, np.random.default_rng(21), sensor_asymmetry=False)
+    assert np.array_equal(a.cds, b.cds) and np.array_equal(a.cgd, b.cgd)
+    cfg = EnvConfig(n_dots=3, num_envs=2, img_size=16, seed=22)
+    o1, o2 = make_env("qarray", cfg).reset(), make_env("qarray", cfg).reset()
+    assert np.array_equal(o1["csd"], o2["csd"])
+
+
+def test_tunnel_coupling_grows_with_barrier_and_changes_images():
+    dev = sample_device(2, np.random.default_rng(23), sensor_asymmetry=True)
+    t = [dev.tunnel(dev.vb_target + d)[0] for d in (-6.0, 0.0, 6.0)]
+    assert t[0] < t[1] < t[2]
+    dev.tel_p, dev.p_lead, dev.p_inter = 0.0, 1.0, 1.0
+    vb = dev.vb_target + 6.0
+    plain = render_csds(dev, dev.model(vb), dev.vp_target, vb, 32, np.random.default_rng(0))
+    tun = render_csds(dev, dev.model(vb), dev.vp_target, vb, 32, np.random.default_rng(0), tunnel_coupling=True)
+    assert np.abs(tun - plain).max() > 1e-3
+    env = make_env("qarray", EnvConfig(n_dots=2, num_envs=2, img_size=16, seed=24, tunnel_coupling=True))
+    check_obs(env.reset(), env.config)
