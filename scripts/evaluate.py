@@ -61,7 +61,7 @@ def main():
     use_barriers = bool(state["use_barriers"])
     img = args.img_size or meta["args"]["img_size"]
     sizes = args.n_dots or [state["n_dots"]]
-    cfg = dict(state["config"], device=device)
+    cfg = dict(state.get("config", {}), device=device)
     virt = meta["args"].get("virt", "none")
     fvirt = load_fvirt(meta["args"]["fvirt"], device) if virt in ("kalman", "cnn") else None
 
@@ -71,13 +71,21 @@ def main():
     for n in sizes:
         # The trainer only needs an env to size its policies; shared weights are size-independent.
         shell = make_env(args.env, EnvConfig(n_dots=n, num_envs=1, img_size=img, use_barriers=use_barriers))
-        if "actors" in state:   # MADDPG / FACMAC checkpoint (scripts/train_offpolicy.py)
-            from qadapt.offpolicy import OffPolicyConfig, OffPolicyTrainer
-            trainer = OffPolicyTrainer(shell, OffPolicyConfig(**dict(cfg, buffer_size=1)))
+        if "dreamer_config" in state:   # compact Dreamer-style agent (scripts/train_dreamer.py)
+            from qadapt.dreamer import DreamerAgent, DreamerConfig
+            agent = DreamerAgent(shell, DreamerConfig(**dict(state["dreamer_config"], device=device,
+                                                             buffer_steps=64)))
+            agent.load(ckpt)
+            policy = agent.make_policy()   # fresh recurrent state for this evaluation
         else:
-            trainer = PPOTrainer(shell, PPOConfig(**cfg))
-        trainer.load(ckpt)
-        res = evaluate_policy(lambda o: trainer.act(o, deterministic=True), env_kind=args.env, n_dots=n,
+            if "actors" in state:   # MADDPG / FACMAC checkpoint (scripts/train_offpolicy.py)
+                from qadapt.offpolicy import OffPolicyConfig, OffPolicyTrainer
+                trainer = OffPolicyTrainer(shell, OffPolicyConfig(**dict(cfg, buffer_size=1)))
+            else:
+                trainer = PPOTrainer(shell, PPOConfig(**cfg))
+            trainer.load(ckpt)
+            policy = lambda o: trainer.act(o, deterministic=True)  # noqa: E731
+        res = evaluate_policy(policy, env_kind=args.env, n_dots=n,
                               trials=args.trials, max_steps=args.max_steps, img_size=img,
                               use_barriers=use_barriers, seed=args.seed, wrap=wrap,
                               reward_mode=meta["args"].get("reward_mode", "gate"),

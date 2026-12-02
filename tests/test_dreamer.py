@@ -1,0 +1,39 @@
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from qadapt.dreamer import DreamerAgent, DreamerConfig  # noqa: E402
+from qadapt.env import EnvConfig, make_env  # noqa: E402
+from qadapt.evaluation import evaluate_policy  # noqa: E402
+
+
+def _agent(barriers=False):
+    env = make_env("stub", EnvConfig(n_dots=3, num_envs=4, img_size=16, use_barriers=barriers,
+                                     terminate_radius=None, max_steps=10, seed=0))
+    cfg = DreamerConfig(seq_len=8, batch=4, horizon=3, buffer_steps=400, warmup_steps=40, updates_per_step=1)
+    return DreamerAgent(env, cfg)
+
+
+@pytest.mark.parametrize("barriers", [False, True])
+def test_dreamer_trains_and_acts(barriers):
+    ag = _agent(barriers)
+    stats = []
+    for _ in range(25):
+        stats += ag.train_step()[2]
+    assert stats and all(np.isfinite(list(s.values())).all() for s in stats)
+    res = evaluate_policy(ag.make_policy(), env_kind="stub", n_dots=3, trials=2, max_steps=3, img_size=16,
+                          use_barriers=barriers)
+    assert len(res["score_curve"]) == 3
+
+
+def test_dreamer_checkpoint_roundtrip(tmp_path):
+    ag = _agent()
+    for _ in range(15):
+        ag.train_step()
+    ag.save(tmp_path / "d.pt")
+    ag2 = _agent()
+    ag2.load(tmp_path / "d.pt")
+    obs = ag.env.reset(seed=3)
+    a1, a2 = ag.make_policy()(obs), ag2.make_policy()(obs)
+    assert np.allclose(a1["plunger"], a2["plunger"], atol=1e-5)
