@@ -30,7 +30,8 @@ OBS_KEYS = {
 INFO_KEYS = {
     "dist_frac": ("B", "2N-1"),     # |v - v*| / tuning range, agents ordered [plungers..., barriers...]
     "converged": ("B", 3),          # all agents within CONVERGENCE_RADII (2%, 5%, 10%)
-    "score": ("B",),                # 1 - mean_i(best-so-far dist_frac_i), paper Fig. 3 metric
+    "score": ("B",),                # 1 - mean_i(best-so-far dist_frac_i): paper Fig. 3 metric, per-agent minima
+    "best_joint_dist": ("B",),      # min over episode of mean_i(current dist_frac_i): best simultaneous state
     "n_csd": ("B",),                # cumulative CSD acquisitions this episode (incl. the reset scan)
     "episode_step": ("B",),         # steps taken this episode (before any autoreset)
 }
@@ -66,11 +67,13 @@ class ArrayTuningEnv(Protocol):
         """Reset all envs (new random devices, targets and start voltages); return obs."""
 
     def reset_done(self, mask: np.ndarray) -> Dict[str, np.ndarray]:
-        """Reset only envs where mask is True; return the full batched obs (only for autoreset=False)."""
+        """Reset and re-measure only envs where mask is True; others keep their last obs (no new
+        measurement, no RNG use). Returns the full batched obs. Intended for autoreset=False."""
 
     def step(self, actions: Dict[str, np.ndarray]) -> StepResult:
         """actions: {"plunger": (B, N), "barrier": (B, N-1)} absolute normalized voltages in [-1, 1]
-        (values outside are clipped). One call = one measurement cycle."""
+        (values outside are clipped; non-finite values or wrong shapes raise ValueError).
+        One call = one measurement cycle of N-1 CSDs for every env. reset() must be called first."""
 
     def ground_truth(self) -> Dict[str, np.ndarray]:
         """Hidden simulator quantities for supervised labels / diagnostics only. NEVER policy input."""

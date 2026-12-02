@@ -7,8 +7,9 @@ hidden lever arm. The functional form is OUR choice (see docs/paper_gaps.md):
 
     r(d) = clip(1 - log(1 + d/a) / log(1 + d_zero/a), 0, 1)
 
-with ``a`` solved so that r(d_half) = 0.5 exactly. It is 1 at the target, smooth,
-monotone, and keeps a useful gradient both far from and close to the target.
+with ``a`` solved so that r(d_half) = 0.5 exactly. It is 1 at the target, continuous,
+monotone, smooth on (0, d_zero) (kinks at 0 and d_zero), and keeps a useful gradient
+both far from and close to the target.
 For barriers the paper gives no half-reward distance; we reuse d_half = 1.0.
 """
 

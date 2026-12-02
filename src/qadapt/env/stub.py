@@ -32,8 +32,18 @@ class StubArrayEnv:
         self._range = np.zeros((B, self._n_agents))    # tuning range in simulator volts
         self._lever = np.ones((B, self._n_agents))
         self._best = np.ones((B, self._n_agents))      # best-so-far dist_frac
+        self._best_joint = np.ones(B)                  # best-so-far mean dist_frac of the joint state
         self._step = np.zeros(B, dtype=np.int64)
         self._n_csd = np.zeros(B, dtype=np.int64)
+        self._started = False
+        H = config.img_size
+        self._obs_cache = {                            # last measurement per env
+            "plunger_img": np.zeros((B, N, 2, H, H), np.float32),
+            "plunger_v": np.zeros((B, N), np.float32),
+            "barrier_img": np.zeros((B, N - 1, 1, H, H), np.float32),
+            "barrier_v": np.zeros((B, N - 1), np.float32),
+            "csd": np.zeros((B, N - 1, H, H), np.float32),
+        }
         g = np.linspace(-1.0, 1.0, config.img_size)
         self._grid_r, self._grid_c = np.meshgrid(g, g, indexing="ij")
 
@@ -50,18 +60,27 @@ class StubArrayEnv:
             self._v[idx, N:] = self._target[idx, N:]
         self._step[idx] = 0
         self._n_csd[idx] = N - 1  # the reset observation is one measurement cycle
-        self._best[idx] = self._dist_frac()[idx]
+        frac = self._dist_frac()[idx]
+        self._best[idx] = frac
+        self._best_joint[idx] = frac.mean(axis=1)
 
     def reset(self, seed: Optional[int] = None) -> Dict[str, np.ndarray]:
         if seed is not None:
             self._rng = np.random.default_rng(seed)
-        self._sample(np.arange(self.num_envs))
+        idx = np.arange(self.num_envs)
+        self._sample(idx)
+        self._measure(idx)
+        self._started = True
         return self._obs()
 
     def reset_done(self, mask: np.ndarray) -> Dict[str, np.ndarray]:
-        idx = np.flatnonzero(mask)
+        """Reset and re-measure only the masked envs; other envs keep their last observation."""
+        if not self._started:
+            raise RuntimeError("call reset() before reset_done()")
+        idx = np.flatnonzero(np.asarray(mask, dtype=bool))
         if len(idx):
             self._sample(idx)
+            self._measure(idx)
         return self._obs()
 
     # ------------------------------------------------------------------ dynamics
@@ -70,9 +89,15 @@ class StubArrayEnv:
 
     def step(self, actions: Dict[str, np.ndarray]) -> StepResult:
         B, N, cfg = self.num_envs, self.n_dots, self.config
-        a_p = np.clip(np.asarray(actions["plunger"], dtype=np.float64), -1, 1)
-        a_b = np.clip(np.asarray(actions["barrier"], dtype=np.float64), -1, 1)
-        assert a_p.shape == (B, N) and a_b.shape == (B, N - 1), "bad action shapes"
+        if not self._started:
+            raise RuntimeError("call reset() before step()")
+        a_p = np.asarray(actions["plunger"], dtype=np.float64)
+        a_b = np.asarray(actions["barrier"], dtype=np.float64)
+        if a_p.shape != (B, N) or a_b.shape != (B, N - 1):
+            raise ValueError(f"bad action shapes {a_p.shape}, {a_b.shape}; want {(B, N)}, {(B, N - 1)}")
+        if not (np.all(np.isfinite(a_p)) and np.all(np.isfinite(a_b))):
+            raise ValueError("actions must be finite")
+        a_p, a_b = np.clip(a_p, -1, 1), np.clip(a_b, -1, 1)
         self._v[:, :N] = a_p
         if cfg.use_barriers:
             self._v[:, N:] = a_b
@@ -87,6 +112,7 @@ class StubArrayEnv:
             else np.ones((B, N - 1), np.float32),
         }
         self._best = np.minimum(self._best, frac)
+        self._best_joint = np.minimum(self._best_joint, frac.mean(axis=1))
         conv = converged(frac)
         if cfg.terminate_radius is None:
             terminated = np.zeros(B, dtype=bool)
@@ -97,12 +123,14 @@ class StubArrayEnv:
             "dist_frac": frac.astype(np.float32),
             "converged": conv,
             "score": (1.0 - self._best.mean(axis=1)).astype(np.float32),
+            "best_joint_dist": self._best_joint.astype(np.float32),
             "n_csd": self._n_csd.copy(),
             "episode_step": self._step.copy(),
         }
         done = terminated | truncated
         if cfg.autoreset and done.any():
             self._sample(np.flatnonzero(done))
+        self._measure(np.arange(B))  # every env takes a new measurement cycle (fresh episode on done slots)
         return StepResult(self._obs(), reward, terminated, truncated, info)
 
     def ground_truth(self) -> Dict[str, np.ndarray]:
@@ -113,25 +141,27 @@ class StubArrayEnv:
         }
 
     # ------------------------------------------------------------------ observations
-    def _obs(self) -> Dict[str, np.ndarray]:
-        B, N, H = self.num_envs, self.n_dots, self.config.img_size
-        off = self._target - self._v                  # (B, 2N-1), in [-2, 2]
+    def _measure(self, idx: np.ndarray) -> None:
+        """Acquire the N-1 pair CSDs for envs ``idx`` and store them in the observation cache."""
+        N, H, n = self.n_dots, self.config.img_size, len(idx)
+        off = self._target[idx] - self._v[idx]        # (n, 2N-1), in [-2, 2]
         pos = np.tanh(2.0 * off) * 0.9                # compress into the image, finer near target
-        csd = np.empty((B, N - 1, H, H), np.float32)
+        csd = np.empty((n, N - 1, H, H), np.float32)
         for k in range(N - 1):
             r0 = pos[:, k][:, None, None]             # rows <- plunger k
             c0 = pos[:, k + 1][:, None, None]         # cols <- plunger k+1
             blob = np.exp(-((self._grid_r - r0) ** 2 + (self._grid_c - c0) ** 2) / (2 * 0.08**2))
             line = 0.5 * np.exp(-((self._grid_r - pos[:, N + k][:, None, None]) ** 2) / (2 * 0.03**2))
-            noise = 0.05 * self._rng.standard_normal((B, H, H))
+            noise = 0.05 * self._rng.standard_normal((n, H, H))
             csd[:, k] = (blob + line + noise).astype(np.float32)
         left = np.concatenate([csd[:, :1], csd], axis=1)   # plunger i: left pair (i-1, i)
         right = np.concatenate([csd, csd[:, -1:]], axis=1)  # plunger i: right pair (i, i+1)
-        plunger_img = np.stack([left, right], axis=2)       # edges get their single CSD twice
-        return {
-            "plunger_img": np.ascontiguousarray(plunger_img),
-            "plunger_v": self._v[:, :N].astype(np.float32),
-            "barrier_img": csd[:, :, None].copy(),
-            "barrier_v": self._v[:, N:].astype(np.float32),
-            "csd": csd,
-        }
+        c = self._obs_cache
+        c["plunger_img"][idx] = np.stack([left, right], axis=2)  # edges get their single CSD twice
+        c["plunger_v"][idx] = self._v[idx, :N]
+        c["barrier_img"][idx] = csd[:, :, None]
+        c["barrier_v"][idx] = self._v[idx, N:]
+        c["csd"][idx] = csd
+
+    def _obs(self) -> Dict[str, np.ndarray]:
+        return {k: v.copy() for k, v in self._obs_cache.items()}

@@ -113,3 +113,47 @@ def test_stub_obs_encodes_target_offset():
         peaks.append(np.unravel_index(np.argmax(img), img.shape)[0])
     assert np.allclose(env.ground_truth()["target_v"][0], t), "target must not change mid-test"
     assert peaks[0] > peaks[1] > peaks[2]  # offset = target - v shrinks as v grows
+
+
+# ----------------------------------------------------------------------------- stage-0 review fixes
+
+def test_reset_done_leaves_other_slots_untouched():
+    cfg = EnvConfig(n_dots=3, num_envs=3, img_size=16, autoreset=False, terminate_radius=None, seed=8)
+    env = make_env("stub", cfg)
+    env.reset()
+    obs = env.step(_actions(env)).obs
+    same = env.reset_done(np.zeros(3, bool))
+    for k in obs:
+        assert np.array_equal(obs[k], same[k]), "all-False mask must not re-measure"
+    part = env.reset_done(np.array([False, True, False]))
+    for k in obs:
+        assert np.array_equal(obs[k][[0, 2]], part[k][[0, 2]])
+
+
+def test_step_before_reset_and_bad_actions_raise():
+    cfg = EnvConfig(n_dots=2, num_envs=2, img_size=16, seed=9)
+    env = make_env("stub", cfg)
+    with pytest.raises(RuntimeError):
+        env.step(_actions(env))
+    env.reset()
+    bad = _actions(env)
+    bad["plunger"][0, 0] = np.nan
+    with pytest.raises(ValueError):
+        env.step(bad)
+    with pytest.raises(ValueError):
+        env.step({"plunger": np.zeros((2, 3)), "barrier": np.zeros((2, 1))})
+
+
+def test_score_is_per_agent_but_best_joint_is_simultaneous():
+    """Two states, each perfect on a different plunger: per-agent score can reach 1,
+    best_joint_dist must not reach 0, and neither state is converged."""
+    cfg = EnvConfig(n_dots=2, num_envs=1, img_size=16, terminate_radius=None, seed=10)
+    env = make_env("stub", cfg)
+    env.reset()
+    t = env.ground_truth()["target_v"][0]
+    off = np.sign(t) * -0.3  # stays inside [-1, 1]
+    env.step(_actions(env, p=np.array([[t[0], t[1] + off[1]]]), b=np.array([[t[2]]])))
+    res = env.step(_actions(env, p=np.array([[t[0] + off[0], t[1]]]), b=np.array([[t[2]]])))
+    assert res.info["score"][0] == pytest.approx(1.0)
+    assert res.info["best_joint_dist"][0] > 0.03
+    assert not res.info["converged"][0].any()

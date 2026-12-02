@@ -47,6 +47,8 @@ Images are not normalized beyond what the simulator produces; the encoder should
 
 `{"plunger": (B, N), "barrier": (B, N−1)}`, absolute normalized target voltages in [−1, 1]
 (paper: â_i = v_i^{t+1}); out-of-range values are clipped. Transitions are deterministic.
+`reset()` must be called before the first `step()` (otherwise `RuntimeError`); wrong shapes or
+non-finite values raise `ValueError`.
 When virtualization exists (stage 4) it is a wrapper that maps agent actions from virtual
 to physical coordinates; the base env always takes physical voltages.
 
@@ -76,8 +78,11 @@ target is just this immediate reward.
   while `res.reward[b]` and `res.info[b]` describe the **finished episode's final step**.
   This is exact for γ = 0. For γ > 0 the terminal observation is not returned; treat
   truncation as terminal or use `autoreset=False`.
-* `autoreset=False`: ended envs keep their state; call `env.reset_done(mask)` (returns the
-  full batched obs) before the next `step()`.
+* In other words, on a done slot: `reward`, `terminated`/`truncated` and `info` belong to
+  the transition that **ended** the episode; `obs` belongs to the **new** episode.
+* `autoreset=False`: ended envs keep their state; call `env.reset_done(mask)` before the next
+  `step()`. Only masked slots get a new device and a new measurement; other slots keep their
+  previous observation unchanged and consume no randomness. Returns the full batched obs.
 
 ## Info (every step)
 
@@ -85,13 +90,19 @@ target is just this immediate reward.
 |---|---|---|
 | `dist_frac` | (B, 2N−1) | \|v − v\*\| / tuning range per agent, order [plungers…, barriers…] |
 | `converged` | (B, 3) bool | all agents within 2 % / 5 % / 10 % (paper Table 1 radii) |
-| `score` | (B,) | 1 − mean over agents of best-so-far `dist_frac` (paper Fig. 3) |
+| `score` | (B,) | 1 − mean over agents of each agent's best-so-far `dist_frac` (paper Fig. 3 equation; minima are per agent, so it can reach 1 without any single fully tuned state) |
+| `best_joint_dist` | (B,) | min over the episode of the mean current `dist_frac` (best simultaneous state) |
 | `n_csd` | (B,) int | cumulative CSD acquisitions this episode; reset counts as one cycle (N−1) |
 | `episode_step` | (B,) int | steps taken this episode |
 
-`dist_frac`, `converged` and `score` use the hidden target: they are for evaluation and for
-the black-box objective of classical baselines (which therefore get oracle access to the
-reward, as RL does during training; to be stated in the write-up). They are never policy inputs.
+`dist_frac`, `converged`, `score` and `best_joint_dist` use the hidden target. They are for
+evaluation only and are never policy inputs. `converged` always refers to the current joint state.
+
+**Classical baselines** optimise the **current-state** mean shaped reward (mean of
+`reward["plunger"]` and `reward["barrier"]` for the voltages just applied), the same signal RL
+trains on. This is reward-oracle access and is labelled so in results. They never use
+`score` (it depends on query history) or target vectors. Every objective evaluation, including
+finite-difference probes for L-BFGS, is one `step()` = N−1 CSDs, counted in `n_csd`.
 
 ## Ground truth
 
