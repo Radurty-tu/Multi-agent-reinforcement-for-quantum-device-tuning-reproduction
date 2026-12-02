@@ -1,7 +1,7 @@
 """Aggregate stage-5 runs into tables and figures.
 
 Run folders are grouped by variant: run-id "<prefix>-<variant>-n<N>-s<seed>". Test results are the
-evaluate.py lines with --trials 100 on the test seed (default 8), i.e. devices disjoint from the
+evaluate.py lines with --trials 100 on the test seed (default 23), i.e. devices disjoint from the
 validation devices used to pick best.pt.
 
 Example:
@@ -50,7 +50,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--prefix", required=True)
     ap.add_argument("--experiments", default=str(REPO / "experiments"))
-    ap.add_argument("--test-seed", type=int, default=8)
+    ap.add_argument("--test-seed", type=int, default=23)
     ap.add_argument("--trials", type=int, default=100)
     ap.add_argument("--ckpt", default="best")
     ap.add_argument("--floor", default=None, help="eval_center.jsonl for the centre floor on test devices")
