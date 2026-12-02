@@ -50,8 +50,11 @@ images. Barriers also shift the dot potentials through the barrier→dot couplin
   i.e. the solution of C_gd,P (s ⊙ v_sim) = 1 − C_gd,B v*_B [ours]. Verified to give exactly one
   charge per dot on every sampled device. Barriers: v*_B as defined above.
 * **Tuning ranges [paper].** Plunger range U(80, 100) simulator volts, barrier range U(20, 30).
-  The target sits at a uniformly random fraction U(0.3, 0.7) of each range [ours]; the start
+  The target sits at a uniformly random fraction U(0.15, 0.85) of each range [ours]; the start
   voltage is uniform over the full range [ours]. Normalized voltage ±1 maps to the range ends.
+  (A first version used U(0.3, 0.7); an untrained policy that just outputs the range centre then
+  "converged" at the 10 % radius in ~40 % of trials, so we widened it and report the constant
+  centre policy as a sanity floor in every evaluation.)
 
 ## Measurement (one CSD per neighbouring plunger pair)
 
@@ -94,6 +97,21 @@ Regenerate with `python scripts/plot_csd_examples.py`. Values are absolute senso
 [0, 1.3] (1st–99th percentile 0.01–1.29, measured over random states). About 7 % of scans are
 nearly flat (empty or single-charge regions), so encoders should use a **fixed** affine
 normalization, not per-image standardization, which would blow up noise in flat scans.
+
+## Sanity floor
+
+The constant policy that sets every gate to mid-range (`qadapt.evaluation.center_policy`),
+100 evaluation devices, 48 px, measured after widening the target placement:
+
+| setting | conv. % at 2 / 5 / 10 % | final score |
+|---|---|---|
+| 2 dots, plungers only | 0 / 2 / 10 | 0.912 |
+| 2 dots, with barriers | 0 / 0 / 5 | 0.867 |
+| 4 dots, plungers only | 0 / 0 / 0 | 0.920 |
+| 4 dots, with barriers | 0 / 0 / 0 | 0.859 |
+
+The paper's Fig. 3 score is a mean normalized distance, so even this policy scores 0.86–0.92.
+Scores must be read against this floor; convergence rates at 2 % and 5 % are the informative metrics.
 
 ## Throughput
 

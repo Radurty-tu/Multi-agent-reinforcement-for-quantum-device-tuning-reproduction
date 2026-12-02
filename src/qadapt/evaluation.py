@@ -1,0 +1,98 @@
+"""Evaluation protocol shared by training, evaluation and baseline scripts.
+
+Paper Table 1 protocol (arXiv:2607.09422), as we implement it:
+  * ``trials`` independent devices from held-out seeds, ``max_steps`` = 100 measurement cycles each.
+  * A trial counts as converged at radius r if, at some step, *all* agents are simultaneously within
+    r of their target (r = 2 / 5 / 10 % of each agent's tuning range). Steps-to-convergence is the
+    first such step, averaged over converged trials only. [ours: first hit; the paper's text says
+    runs "terminate" within the radius, which is the same event]
+  * Episodes run the full horizon (no early termination) so every radius and the score curve are
+    measured on the same trajectories.
+Also records the mean score / best joint distance as a function of CSD acquisitions (paper Fig. 3).
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Callable, Dict
+
+import numpy as np
+
+from .env import CONVERGENCE_RADII, EnvConfig, make_env
+
+EVAL_SEED_OFFSET = 1_000_000  # evaluation devices never overlap training seeds
+
+
+def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarray]], *,
+                    env_kind: str = "qarray", n_dots: int = 4, trials: int = 100,
+                    max_steps: int = 100, img_size: int = 48, use_barriers: bool = True,
+                    seed: int = 0) -> Dict:
+    """Run ``trials`` devices; ``policy(obs) -> actions`` is called on the stacked batch.
+
+    Trial i is a single-device env reset with seed ``eval_seeds(trials, seed)[i]``, so classical
+    baselines (which run one device at a time) can be evaluated on exactly the same devices and
+    start voltages by resetting with the same seeds.
+    """
+    cfg = EnvConfig(n_dots=n_dots, num_envs=1, img_size=img_size, max_steps=max_steps,
+                    terminate_radius=None, use_barriers=use_barriers, autoreset=False)
+    envs = [make_env(env_kind, cfg) for _ in range(trials)]
+    obs = _stack([e.reset(seed=s) for e, s in zip(envs, eval_seeds(trials, seed))])
+    radii = np.asarray(CONVERGENCE_RADII)
+    first_hit = np.full((trials, len(radii)), -1, dtype=np.int64)
+    score_curve, joint_curve, reward_curve = [], [], []
+    for t in range(1, max_steps + 1):
+        actions = policy(obs)
+        results = [e.step({k: v[i:i + 1] for k, v in actions.items()}) for i, e in enumerate(envs)]
+        res = _stack_results(results)
+        newly = res.info["converged"] & (first_hit < 0)
+        first_hit[newly] = t
+        score_curve.append(float(res.info["score"].mean()))
+        joint_curve.append(float(res.info["best_joint_dist"].mean()))
+        r = [res.reward["plunger"]] + ([res.reward["barrier"]] if use_barriers else [])
+        reward_curve.append(float(np.concatenate(r, axis=1).mean()))
+        obs = res.obs
+    conv = first_hit > 0
+    out = {
+        "env_kind": env_kind, "n_dots": n_dots, "trials": trials, "max_steps": max_steps,
+        "img_size": img_size, "use_barriers": use_barriers, "seed": seed,
+        "device_seeds": [eval_seeds(trials, seed)[0], eval_seeds(trials, seed)[-1]],
+        "radii": radii.tolist(),
+        "convergence_rate": conv.mean(axis=0).tolist(),
+        "mean_steps_converged": [float(first_hit[conv[:, j], j].mean()) if conv[:, j].any() else None
+                                 for j in range(len(radii))],
+        "csd_per_step": n_dots - 1,
+        "score_curve": score_curve,
+        "best_joint_dist_curve": joint_curve,
+        "mean_reward_curve": reward_curve,
+        "final_dist_frac_mean": float(res.info["dist_frac"].mean()),
+    }
+    return out
+
+
+def center_policy(obs: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """Sanity floor: ignore all measurements and set every gate to the middle of its range."""
+    return {"plunger": np.zeros_like(obs["plunger_v"]), "barrier": np.zeros_like(obs["barrier_v"])}
+
+
+def eval_seeds(trials: int, seed: int = 0) -> list:
+    """Device seeds for evaluation trial i; disjoint from training seeds. Baselines must use these."""
+    return [EVAL_SEED_OFFSET + 1000 * seed + i for i in range(trials)]
+
+
+def _stack(obs_list):
+    return {k: np.concatenate([o[k] for o in obs_list]) for k in obs_list[0]}
+
+
+def _stack_results(results):
+    return SimpleNamespace(
+        obs=_stack([r.obs for r in results]),
+        reward=_stack([r.reward for r in results]),
+        info=_stack([r.info for r in results]),
+    )
+
+
+def format_summary(result: Dict) -> str:
+    rates = " / ".join(f"{100 * r:.0f}" for r in result["convergence_rate"])
+    steps = " / ".join("n/a" if s is None else f"{s:.1f}" for s in result["mean_steps_converged"])
+    return (f"{result['n_dots']} dots, {result['trials']} trials: convergence % (2/5/10%) {rates}; "
+            f"mean steps {steps}; final score {result['score_curve'][-1]:.3f}")

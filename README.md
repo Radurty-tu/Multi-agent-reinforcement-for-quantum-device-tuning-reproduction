@@ -13,7 +13,7 @@ An independent, scaled-down reimplementation of
 ```
 docs/          paper notes and the environment interface contract
 src/qadapt/    env/ (interface, rewards, stub, QArray env), rl/, baselines/
-scripts/       entry points (CSD figure; training / evaluation to come)
+scripts/       entry points: train.py, evaluate.py, plot_csd_examples.py
 tests/         pytest suite
 experiments/   run configs + metric summaries (heavy artifacts git-ignored)
 ```
@@ -30,6 +30,28 @@ pip install -e ".[sim,dev]"
 # then install the PyTorch build for your hardware (see requirements.txt)
 python -m pytest
 ```
+
+## Running
+
+```bash
+# Example CSDs from the simulator -> docs/figures/csd_examples.png
+python scripts/plot_csd_examples.py
+
+# Train shared-parameter PPO (IPPO, no virtualization) on 2 dots, plungers only
+python scripts/train.py --env qarray --n-dots 2 --no-barriers --iterations 200 --run-id ippo-n2
+
+# Evaluate a checkpoint (paper Table 1 protocol), zero-shot on other array sizes
+python scripts/evaluate.py experiments/ippo-n2/best.pt --n-dots 2 3 4 --trials 100
+
+# Sanity floor: every gate at mid-range, ignoring all measurements
+python scripts/evaluate.py center --n-dots 2 4 --trials 100 --out experiments/center-floor
+
+# Classical baselines (reward-oracle access), see docs/trainer.md
+python -m qadapt.baselines.benchmark --kind qarray --dots 2 4 --output experiments/baselines-dev
+```
+
+Evaluation devices are seeded with `qadapt.evaluation.eval_seeds`, disjoint from training seeds,
+so RL policies, the centre floor and classical baselines can be compared on identical devices.
 
 ## Scope
 

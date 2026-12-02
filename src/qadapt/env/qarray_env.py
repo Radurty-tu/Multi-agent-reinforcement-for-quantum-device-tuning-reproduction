@@ -12,7 +12,7 @@ from .interface import EnvConfig
 
 PLUNGER_RANGE = (80.0, 100.0)   # paper Table 3, simulator volts
 BARRIER_RANGE = (20.0, 30.0)    # paper Table 3
-TARGET_FRACTION = (0.3, 0.7)    # where the target sits inside each range [ours]
+TARGET_FRACTION = (0.15, 0.85)  # where the target sits inside each range [ours]; see docs/simulator.md
 
 
 class QArrayEnv(BatchedTuningEnv):
