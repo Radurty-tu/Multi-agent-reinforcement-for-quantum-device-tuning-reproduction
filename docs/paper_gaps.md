@@ -26,7 +26,7 @@ All items below are from the TeX unless marked otherwise.
 
 ## NOT in the paper text (must choose or get from code)
 
-1. **Reward formula.** Only "shaped, rescaled by hidden lever arm and tuning range, in [0,1]" + Table 3 distances. Candidate: smooth decay with r(d=1.0)=0.5, r(d≥40)=0; barrier r=0 at d≥6.
+1. **Reward formula.** Only "shaped, rescaled by hidden lever arm and tuning range, in [0,1]" + Table 3 distances. **Chosen:** log-shaped r(d) hitting exactly r(1.0)=0.5, r(40)=0 (plunger) and r(1.0)=0.5, r(6)=0 (barrier; the 0.5 point is ours). See [interface.md](interface.md#rewards).
 2. **"Scan size 3–4"** units/meaning (likely window width in transition-line spacings) and **CSD pixel resolution**.
 3. **Episode length / termination** during training (only 100-step eval cap given).
 4. **Network sizes**: CNN layers/channels, projection dim, head widths.

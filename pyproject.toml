@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qadapt"
+version = "0.1.0"
+description = "Independent reproduction of QADAPT: multi-agent RL for quantum-dot array tuning"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+sim = ["qarray==1.6.0", "scipy"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
