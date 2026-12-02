@@ -71,7 +71,8 @@ def main():
         trainer.load(ckpt)
         res = evaluate_policy(lambda o: trainer.act(o, deterministic=True), env_kind=args.env, n_dots=n,
                               trials=args.trials, max_steps=args.max_steps, img_size=img,
-                              use_barriers=use_barriers, seed=args.seed, wrap=wrap)
+                              use_barriers=use_barriers, seed=args.seed, wrap=wrap,
+                              reward_mode=meta["args"].get("reward_mode", "gate"))
         res.update(virt=virt, checkpoint=str(ckpt), trained_n_dots=state["n_dots"], zero_shot=n != state["n_dots"])
         with open(ckpt.parent / f"eval_{ckpt.stem}.jsonl", "a") as f:
             f.write(json.dumps(res) + "\n")

@@ -47,6 +47,7 @@ class EnvConfig:
     use_barriers: bool = True        # False -> barriers held at target, barrier arrays are still present
     autoreset: bool = True
     seed: Optional[int] = None
+    reward_mode: str = "gate"        # "gate": |v_i - v_i*| per plunger; "dot": dot i's charge error (docs/interface.md)
 
 
 @dataclass

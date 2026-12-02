@@ -26,7 +26,7 @@ EVAL_SEED_OFFSET = 1_000_000  # evaluation devices never overlap training seeds
 def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarray]], *,
                     env_kind: str = "qarray", n_dots: int = 4, trials: int = 100,
                     max_steps: int = 100, img_size: int = 48, use_barriers: bool = True,
-                    seed: int = 0, wrap: Optional[Callable] = None) -> Dict:
+                    seed: int = 0, wrap: Optional[Callable] = None, reward_mode: str = "gate") -> Dict:
     """Run ``trials`` devices; ``policy(obs) -> actions`` is called on the stacked batch.
 
     Trial i is a single-device env reset with seed ``eval_seeds(trials, seed)[i]``, so classical
@@ -35,7 +35,8 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
     env (e.g. a VirtualizedEnv for QADAPT).
     """
     cfg = EnvConfig(n_dots=n_dots, num_envs=1, img_size=img_size, max_steps=max_steps,
-                    terminate_radius=None, use_barriers=use_barriers, autoreset=False)
+                    terminate_radius=None, use_barriers=use_barriers, autoreset=False,
+                    reward_mode=reward_mode)   # affects only mean_reward_curve, not convergence
     envs = [make_env(env_kind, cfg) for _ in range(trials)]
     if wrap is not None:
         envs = [wrap(e) for e in envs]
@@ -62,7 +63,7 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
     conv = first_hit > 0
     out = {
         "env_kind": env_kind, "n_dots": n_dots, "trials": trials, "max_steps": max_steps,
-        "img_size": img_size, "use_barriers": use_barriers, "seed": seed,
+        "img_size": img_size, "use_barriers": use_barriers, "seed": seed, "reward_mode": reward_mode,
         "device_seeds": [eval_seeds(trials, seed)[0], eval_seeds(trials, seed)[-1]],
         "radii": radii.tolist(),
         "convergence_rate": conv.mean(axis=0).tolist(),

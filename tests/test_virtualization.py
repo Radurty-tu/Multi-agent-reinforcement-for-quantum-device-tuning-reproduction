@@ -131,3 +131,18 @@ def test_true_crosstalk_is_well_conditioned():
     kf2 = CrosstalkKalman(1, 2)   # 2 dots: clipped Φ has det >= 1 - 0.737^2 > 0.45, never singular
     kf2.mean[:] = 10.0
     assert np.linalg.det(kf2.phi()[0]) > 0.45
+
+
+def test_oracle_virtualization_decouples_dot_rewards():
+    """With dot rewards and the true Φ, one agent's move leaves the other agents' rewards at 1."""
+    cfg = _cfg(num_envs=1, reward_mode="dot", use_barriers=False)
+    env = VirtualizedEnv(make_env("qarray", cfg), mode="oracle")
+    env.reset()
+    t = env.ground_truth()["target_v"]
+    # put the device exactly on target through the unwrapped env, then hand the state back
+    env._obs = env.env.step({"plunger": t[:, :3], "barrier": t[:, 3:]}).obs
+    obs_v = env._obs["plunger_v"].copy()
+    a = obs_v.copy()
+    a[0, 1] += 0.03
+    r = env.step({"plunger": a, "barrier": t[:, 3:]}).reward["plunger"][0]
+    assert r[1] < 0.95 and np.allclose(r[[0, 2]], 1.0, atol=1e-3)

@@ -126,3 +126,29 @@ def test_barriers_disabled_hold_target():
     res = env.step(_rand_actions(env, np.random.default_rng(7)))
     assert np.allclose(res.info["dist_frac"][:, 3:], 0.0)
     assert np.allclose(res.reward["barrier"], 1.0)
+
+
+def test_dot_reward_sees_crosstalk_gate_reward_does_not():
+    """Moving only plunger 1 off target: gate reward penalises only agent 1; dot reward also
+    penalises the neighbouring dots through cross-talk."""
+    res = {}
+    for mode in ("gate", "dot"):
+        cfg = EnvConfig(n_dots=3, num_envs=1, img_size=16, seed=13, terminate_radius=None, reward_mode=mode)
+        env = make_env("qarray", cfg)
+        env.reset()
+        a = _oracle(env)
+        a["plunger"] = a["plunger"].copy()
+        a["plunger"][0, 1] += 2.0 * 1.5 / env.ground_truth()["tuning_range"][0, 1]   # +1.5 sim V
+        res[mode] = env.step(a).reward["plunger"][0]
+    assert np.isclose(res["gate"][0], 1.0) and np.isclose(res["gate"][2], 1.0) and res["gate"][1] < 0.5
+    assert res["dot"][0] < 0.99 and res["dot"][2] < 0.99
+    assert np.isclose(res["dot"][1], res["gate"][1], atol=1e-5)   # unit diagonal: own term identical
+
+
+def test_dot_reward_is_one_at_target_and_invalid_mode_rejected():
+    cfg = EnvConfig(n_dots=3, num_envs=2, img_size=16, seed=14, reward_mode="dot")
+    env = make_env("qarray", cfg)
+    env.reset()
+    assert np.allclose(env.step(_oracle(env)).reward["plunger"], 1.0, atol=1e-4)
+    with pytest.raises(ValueError):
+        make_env("qarray", EnvConfig(reward_mode="charge"))

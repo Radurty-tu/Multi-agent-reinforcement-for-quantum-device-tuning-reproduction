@@ -22,6 +22,8 @@ class BatchedTuningEnv:
     def __init__(self, config: EnvConfig):
         if config.n_dots < 2:
             raise ValueError("n_dots must be >= 2")
+        if config.reward_mode not in ("gate", "dot"):
+            raise ValueError("reward_mode must be 'gate' or 'dot'")
         if config.num_envs < 1 or config.img_size < 4 or config.max_steps < 1:
             raise ValueError("num_envs >= 1, img_size >= 4 and max_steps >= 1 required")
         self.config = config
@@ -56,6 +58,14 @@ class BatchedTuningEnv:
 
     def _voltages_changed(self, idx: np.ndarray) -> None:
         pass
+
+    def _dot_response(self) -> np.ndarray:
+        """(B, N, 2N-1): change of each dot's continuous charge per simulator volt of each gate.
+        Used by reward_mode="dot". Default: each plunger moves only its own dot (no cross-talk)."""
+        B, N = self.num_envs, self.n_dots
+        r = np.zeros((B, N, 2 * N - 1))
+        r[:, np.arange(N), np.arange(N)] = self._dscale[:, :N]
+        return r
 
     def _extra_ground_truth(self) -> Dict[str, np.ndarray]:
         return {}
@@ -115,8 +125,14 @@ class BatchedTuningEnv:
 
         frac = self._dist_frac()
         d_volts = frac * self._range * self._dscale
+        if cfg.reward_mode == "dot":
+            # device-state error: dot i's continuous-charge error (electrons) caused by all gates
+            signed = (self._v - self._target) / 2.0 * self._range            # simulator volts
+            d_plunger = np.abs(np.einsum("bng,bg->bn", self._dot_response(), signed))
+        else:
+            d_plunger = d_volts[:, :N]
         reward = {
-            "plunger": plunger_reward(d_volts[:, :N]),
+            "plunger": plunger_reward(d_plunger),
             "barrier": barrier_reward(d_volts[:, N:]) if cfg.use_barriers
             else np.ones((B, N - 1), np.float32),
         }

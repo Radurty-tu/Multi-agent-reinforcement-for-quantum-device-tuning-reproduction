@@ -72,7 +72,20 @@ r(d) = clip(1 − log(1 + d/a) / log(1 + d₀/a), 0, 1)
 | plunger | d = 1.0 | d = 40.0 | paper Table 3 |
 | barrier | d = 1.0 (our choice) | d = 6.0 | paper Table 3 (zero point only) |
 
-The log form is our choice; the paper only states the anchor distances. With γ = 0 the PPO
+The log form is our choice; the paper only states the anchor distances.
+
+**`reward_mode`** (EnvConfig). The paper does not give the per-agent distance. Two options:
+
+* `"gate"` (default, used in the first stage-5 runs): d_i = |v_i − v_i*|, the agent's own gate
+  voltage error. Each agent's reward then depends only on its own action, so there is no
+  cross-talk interference to remove, and virtualization *adds* coupling.
+* `"dot"`: d_i = |e_i| with e = R (v − v*), dot i's continuous-charge error in electrons
+  (R = C_gd with plunger columns in simulator volts, unit diagonal, barrier columns in volts).
+  This is the "local device-state error" of paper §3.2, which cross-talk couples and
+  virtualization decouples, and it is what the agent's own CSDs actually show. Barrier rewards
+  are unchanged. One electron ≈ one transition spacing, so the same anchors apply.
+
+Convergence, `dist_frac` and `score` are always measured in gate voltages (paper Table 1). With γ = 0 the PPO
 target is just this immediate reward.
 
 ## Episode end and auto-reset

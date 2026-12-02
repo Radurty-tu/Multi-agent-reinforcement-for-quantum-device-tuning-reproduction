@@ -25,6 +25,7 @@ class QArrayEnv(BatchedTuningEnv):
         self._model = [None] * B
         self._model_vb = np.full((B, N - 1), np.nan)   # barrier voltages the cached model was built for
         self._lo = np.zeros((B, 2 * N - 1))            # range lower ends (simulator volts)
+        self._resp = np.zeros((B, N, 2 * N - 1))      # dot charge per simulator volt of each gate
 
     # ------------------------------------------------------------------ voltage conversion
     def _volts(self, idx: np.ndarray) -> np.ndarray:
@@ -46,6 +47,8 @@ class QArrayEnv(BatchedTuningEnv):
             self._target[b] = 2.0 * frac - 1.0
             self._v[b] = rng.uniform(-1.0, 1.0, 2 * N - 1)
             self._dscale[b] = 1.0  # simulator volts already absorb the lever arm (docs/simulator.md)
+            # C_gd with plunger columns in simulator volts (unit diagonal), barrier columns in volts
+            self._resp[b] = np.concatenate([dev.cgd[:, :N] * dev.scale[None, :], dev.cgd[:, N:]], axis=1)
             self._model_vb[b] = np.nan
 
     def _voltages_changed(self, idx: np.ndarray) -> None:
@@ -55,6 +58,9 @@ class QArrayEnv(BatchedTuningEnv):
             if not np.array_equal(vb[row], self._model_vb[b]):
                 self._model[b] = self._dev[b].model(vb[row])
                 self._model_vb[b] = vb[row]
+
+    def _dot_response(self) -> np.ndarray:
+        return self._resp
 
     def _render(self, idx: np.ndarray) -> np.ndarray:
         N, H = self.n_dots, self.config.img_size
