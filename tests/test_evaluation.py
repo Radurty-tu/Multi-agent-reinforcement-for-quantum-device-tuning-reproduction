@@ -38,3 +38,10 @@ def test_csd_curve_counts_reset_and_virt_fields_are_explicit():
     res = evaluate_policy(hold, env_kind="stub", n_dots=4, trials=3, max_steps=3, img_size=8)
     assert res["csd_curve"] == [6.0, 9.0, 12.0]           # (step + 1) * (N - 1)
     assert res["virt_fallback_rate"] is None and res["virt_clipped_rate_curve"] is None
+
+
+def test_eval_records_spread_and_per_device_first_hits():
+    res = evaluate_policy(_oracle_for(3), env_kind="stub", n_dots=3, trials=5, max_steps=3, img_size=8)
+    assert len(res["score_std_curve"]) == 3 and len(res["best_joint_dist_std_curve"]) == 3
+    assert np.array(res["first_hit"]).shape == (5, 3) and np.all(np.array(res["first_hit"]) == 1)
+    assert res["virt_abs_err_curve"] is None and res["virt_post_std_curve"] is None

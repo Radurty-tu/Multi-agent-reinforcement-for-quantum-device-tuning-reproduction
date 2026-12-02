@@ -146,3 +146,11 @@ def test_oracle_virtualization_decouples_dot_rewards():
     a[0, 1] += 0.03
     r = env.step({"plunger": a, "barrier": t[:, 3:]}).reward["plunger"][0]
     assert r[1] < 0.95 and np.allclose(r[[0, 2]], 1.0, atol=1e-3)
+
+
+def test_closed_loop_estimator_curves_recorded():
+    from qadapt.evaluation import evaluate_policy, center_policy
+    res = evaluate_policy(center_policy, n_dots=3, trials=2, max_steps=3, img_size=16, use_barriers=False,
+                          wrap=lambda e: VirtualizedEnv(e, mode="kalman", fvirt=FVirt()))
+    assert len(res["virt_abs_err_curve"]) == 3 and len(res["virt_post_std_curve"]) == 3
+    assert all(np.isfinite(res["virt_post_std_curve"]))

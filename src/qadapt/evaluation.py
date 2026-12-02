@@ -46,7 +46,9 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
     radii = np.asarray(CONVERGENCE_RADII)
     first_hit = np.full((trials, len(radii)), -1, dtype=np.int64)
     score_curve, joint_curve, reward_curve, csd_curve = [], [], [], []
+    score_std, joint_std = [], []                       # across devices, for the paper's half-std bands
     virt = {"virt_fallback": [], "virt_clipped": []}   # per-step fraction of trials (wrapped envs only)
+    est = {"virt_abs_err": [], "virt_post_std": []}    # closed-loop estimator diagnostics (wrapped envs)
     for t in range(1, max_steps + 1):
         actions = policy(obs)
         results = [e.step({k: v[i:i + 1] for k, v in actions.items()}) for i, e in enumerate(envs)]
@@ -55,12 +57,17 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
         first_hit[newly] = t
         score_curve.append(float(res.info["score"].mean()))
         joint_curve.append(float(res.info["best_joint_dist"].mean()))
+        score_std.append(float(res.info["score"].std()))
+        joint_std.append(float(res.info["best_joint_dist"].std()))
         r = [res.reward["plunger"]] + ([res.reward["barrier"]] if use_barriers else [])
         reward_curve.append(float(np.concatenate(r, axis=1).mean()))
         csd_curve.append(float(res.info["n_csd"].mean()))   # cumulative, includes the reset scan
         for k in virt:
             if k in res.info:
                 virt[k].append(float(np.mean(res.info[k])))
+        for k in est:
+            if k in res.info:
+                est[k].append(float(np.nanmean(res.info[k])))
         obs = res.obs
     conv = first_hit > 0
     out = {
@@ -75,7 +82,11 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
         "csd_per_step": n_dots - 1,
         "csd_curve": csd_curve,          # x-axis for the curves below: actual info["n_csd"]
         "score_curve": score_curve,
+        "score_std_curve": score_std,
         "best_joint_dist_curve": joint_curve,
+        "best_joint_dist_std_curve": joint_std,
+        # per device: first step with all agents within each radius (-1 = never), device seed order
+        "first_hit": first_hit.tolist(),
         "mean_reward_curve": reward_curve,
         "final_dist_frac_mean": float(res.info["dist_frac"].mean()),
     }
@@ -83,6 +94,10 @@ def evaluate_policy(policy: Callable[[Dict[str, np.ndarray]], Dict[str, np.ndarr
         # None = not applicable (no virtualization wrapper); otherwise per-step rate and overall rate
         out[f"{k}_rate_curve"] = curve or None
         out[f"{k}_rate"] = float(np.mean(curve)) if curve else None
+    for k, curve in est.items():
+        # cross-talk estimate error / Kalman posterior std vs step under the evaluated policy
+        # (ground truth used for this metric only; None without a learned estimator)
+        out[f"{k}_curve"] = curve or None
     return out
 
 
