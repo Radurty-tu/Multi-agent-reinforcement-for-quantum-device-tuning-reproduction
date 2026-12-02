@@ -98,6 +98,36 @@ Regenerate with `python scripts/plot_csd_examples.py`. Values are absolute senso
 nearly flat (empty or single-charge regions), so encoders should use a **fixed** affine
 normalization, not per-image standardization, which would blow up noise in flat scans.
 
+## Full-gate option: tunnel coupling and observability [ours]
+
+`EnvConfig(tunnel_coupling=True)` (default False, so earlier runs are unchanged) adds two things
+meant to make the barrier state visible:
+
+* **Tunnel broadening.** For every pixel and adjacent pair j, the competing state that moves one
+  charge between dots j and j+1 has detuning ε = F(alt) − F(q) (QArray's energy). With tunnel
+  coupling t_j = 0.15 · exp(κ_j (v_Bj − v*_Bj)) the sensor sees the two-level mixture
+  p = ½(1 − ε/√(ε² + 4t²)), i.e. inter-dot lines blur as the barrier opens. This mirrors the
+  paper's "base tunnel coupling + exponential factor" parameters; the target t* is fixed.
+* **Asymmetric sensor.** Each pair's sensor couples to the farther dot with a factor U(0, 0.3).
+  With symmetric couplings an inter-dot charge transfer is almost invisible to the sensor, which
+  hides exactly the features barriers control. Extra random draws happen only when enabled.
+
+**Observability probe** (`scripts/probe_observability.py`): a CNN trained on 16 000 single
+2-dot CSDs near target (plunger offsets ±3 V, barrier ±8 V), R² on 2 000 held-out devices:
+
+| simulator | barrier offset | dot charge errors | plunger gate offsets |
+|---|---|---|---|
+| base (barrier changes inter-dot capacitance only) | 0.03 | 0.91 / 0.90 | 0.77 / 0.76 |
+| + tunnel broadening, t* = 0.08…0.4, mild sensor asymmetry | 0.04–0.07 | 0.85–0.86 | 0.64–0.75 |
+| + tunnel broadening t* = 0.15, strong asymmetry (adopted) | 0.18 | 0.79 / 0.79 | 0.50 / 0.51 |
+
+Two conclusions. (1) Dot charge errors are far more readable than gate offsets, supporting the
+device-state reward (docs/interface.md). (2) In our simulator a barrier's offset is barely
+identifiable from a single pair CSD: its main effect is a cross-talk shift that looks like a
+plunger move. This explains why full-gate learning is much weaker than plunger-only learning,
+and is a limitation of our simulator relative to the paper's (whose barrier modelling is not
+fully specified).
+
 ## Sanity floor
 
 The constant policy that sets every gate to mid-range (`qadapt.evaluation.center_policy`),

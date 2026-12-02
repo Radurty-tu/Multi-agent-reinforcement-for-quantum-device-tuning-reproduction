@@ -48,6 +48,7 @@ class EnvConfig:
     autoreset: bool = True
     seed: Optional[int] = None
     reward_mode: str = "gate"        # "gate": |v_i - v_i*| per plunger; "dot": dot i's charge error (docs/interface.md)
+    tunnel_coupling: bool = False    # QArray env: barrier-controlled broadening of inter-dot lines (docs/simulator.md)
 
 
 @dataclass

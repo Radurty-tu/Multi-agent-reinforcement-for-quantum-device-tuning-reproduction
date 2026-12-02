@@ -36,7 +36,7 @@ class QArrayEnv(BatchedTuningEnv):
     def _sample_devices(self, idx: np.ndarray) -> None:
         N, rng = self.n_dots, self._rng
         for b in idx:
-            dev = sample_device(N, rng)
+            dev = sample_device(N, rng, sensor_asymmetry=self.config.tunnel_coupling)
             self._dev[b] = dev
             rng_p = rng.uniform(*PLUNGER_RANGE, N)
             rng_b = rng.uniform(*BARRIER_RANGE, N - 1)
@@ -68,7 +68,7 @@ class QArrayEnv(BatchedTuningEnv):
         out = np.empty((len(idx), N - 1, H, H), np.float32)
         for row, b in enumerate(idx):
             out[row] = render_csds(self._dev[b], self._model[b], volts[row, :N], volts[row, N:],
-                                   H, self._rng)
+                                   H, self._rng, tunnel_coupling=self.config.tunnel_coupling)
         return out
 
     def _extra_ground_truth(self) -> Dict[str, np.ndarray]:

@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--val-devices", type=int, default=800)
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--tunnel-coupling", action="store_true", help="full-gate simulator variant (docs/simulator.md)")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -37,8 +38,9 @@ def main():
 
     t0 = time.time()
     # disjoint device seeds: train uses seed, validation seed + 10_000; env RL seeds are separate RNG streams
-    train = generate(args.train_devices, img_size=args.img_size, seed=args.seed)
-    val = generate(args.val_devices, img_size=args.img_size, seed=args.seed + 10_000)
+    train = generate(args.train_devices, img_size=args.img_size, seed=args.seed, tunnel_coupling=args.tunnel_coupling)
+    val = generate(args.val_devices, img_size=args.img_size, seed=args.seed + 10_000,
+                   tunnel_coupling=args.tunnel_coupling)
     t_data = time.time() - t0
     print(f"data: {len(train['X'])} train / {len(val['X'])} val CSDs in {t_data:.0f}s", flush=True)
 

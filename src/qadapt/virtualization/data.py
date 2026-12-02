@@ -43,17 +43,17 @@ def _offsets(rng: np.random.Generator, n: int) -> np.ndarray:
 
 
 def generate(n_devices: int, configs_per_device: int = 4, n_dots: int = 4, img_size: int = 48,
-             seed: int = 0):
+             seed: int = 0, tunnel_coupling: bool = False):
     """Returns dict with X (M,1,H,W) float32 raw CSDs, Y (M,4), mask (M,4), pair_dist (M,) sim volts."""
     rng = np.random.default_rng(seed)
     X, Y, M, D = [], [], [], []
     for _ in range(n_devices):
-        dev = sample_device(n_dots, rng)
+        dev = sample_device(n_dots, rng, sensor_asymmetry=tunnel_coupling)
         ct = dev.crosstalk()
         for _ in range(configs_per_device):
             vp = dev.vp_target + _offsets(rng, n_dots)
             vb = dev.vb_target + rng.uniform(-8.0, 8.0, n_dots - 1)
-            csd = render_csds(dev, dev.model(vb), vp, vb, img_size, rng)
+            csd = render_csds(dev, dev.model(vb), vp, vb, img_size, rng, tunnel_coupling=tunnel_coupling)
             dist = np.abs(vp - dev.vp_target)
             for k in range(n_dots - 1):
                 y, m = pair_labels(ct, k)
