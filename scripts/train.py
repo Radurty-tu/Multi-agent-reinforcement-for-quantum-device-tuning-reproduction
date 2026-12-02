@@ -54,6 +54,8 @@ def main():
     ap.add_argument("--max-steps", type=int, default=100, help="training episode horizon")
     ap.add_argument("--terminate-radius", type=float, default=0.02)
     ap.add_argument("--no-barriers", action="store_true", help="hold barriers at target (plungers only)")
+    ap.add_argument("--tunnel-coupling", action="store_true",
+                    help="QArray: barrier-controlled tunnel broadening + asymmetric sensor (docs/simulator.md)")
     ap.add_argument("--reward-mode", default="gate", choices=["gate", "dot"],
                     help="plunger reward distance: own gate error, or dot charge error (docs/interface.md)")
     ap.add_argument("--mode", default="shared", choices=["shared", "single"])
@@ -84,7 +86,8 @@ def main():
     use_barriers = not args.no_barriers
     env_cfg = EnvConfig(n_dots=args.n_dots, num_envs=args.num_envs, img_size=args.img_size,
                         max_steps=args.max_steps, terminate_radius=args.terminate_radius,
-                        use_barriers=use_barriers, seed=args.seed, reward_mode=args.reward_mode)
+                        use_barriers=use_barriers, seed=args.seed, reward_mode=args.reward_mode,
+                        tunnel_coupling=args.tunnel_coupling)
     ppo_cfg = PPOConfig(rollout_steps=args.rollout_steps, minibatch_size=args.minibatch_size,
                         update_epochs=args.update_epochs, learning_rate=args.lr, mode=args.mode,
                         device=device, seed=args.seed)
@@ -124,7 +127,8 @@ def main():
         if it % args.eval_every == 0 or it == args.iterations:
             res = evaluate_policy(policy, env_kind=args.env, n_dots=args.n_dots, trials=args.eval_trials,
                                   img_size=args.img_size, use_barriers=use_barriers,
-                                  seed=args.validation_seed, wrap=wrap, reward_mode=args.reward_mode)
+                                  seed=args.validation_seed, wrap=wrap, reward_mode=args.reward_mode,
+                                  tunnel_coupling=args.tunnel_coupling)
             res["iteration"] = it
             with open(run_dir / "evals.jsonl", "a") as f:
                 f.write(json.dumps(res) + "\n")
