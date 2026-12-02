@@ -123,6 +123,10 @@ class VirtualizedEnv:
                 off = ~np.eye(N, dtype=bool) & (np.abs(np.subtract.outer(np.arange(N), np.arange(N))) <= 2)
                 err[keep] = np.abs(est - true)[:, off].mean(axis=1)
             res.info["virt_abs_err"] = err
+            if self.mode == "kalman":
+                std = np.sqrt(self.kf.var).mean(axis=1).astype(np.float32)
+                std[~keep] = np.nan
+                res.info["virt_post_std"] = std
         res.info["virt_clipped"] = np.any(np.abs(v + dv) > 1.0, axis=1)
         res.info["virt_fallback"] = fallback
         self._obs = res.obs
