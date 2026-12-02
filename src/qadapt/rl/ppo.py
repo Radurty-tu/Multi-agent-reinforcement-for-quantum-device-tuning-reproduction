@@ -1,6 +1,6 @@
 """Shared per-role PPO (IPPO without virtualization), plus a joint-agent control.
 
-Gamma and lambda are zero: every target is the immediate per-agent reward.
+Gamma and lambda default to zero; nonzero gamma uses final-state bootstrapping and GAE.
 Independent choices: CNN widths, tanh-bounded Gaussian actions, minibatch advantage
 normalization over each rollout, and latent Gaussian entropy regularization.
 """
@@ -12,6 +12,8 @@ import torch
 from torch import nn
 from torch.distributions import Normal
 from torch.nn import functional as F
+
+from .gae import generalized_advantage
 
 
 @dataclass
@@ -28,6 +30,8 @@ class PPOConfig:
     mode: str = 'shared'  # shared per gate type or single joint agent
     device: str = 'cpu'
     seed: int = 0
+    gamma: float = 0.0
+    gae_lambda: float = 0.0
     canonical_images: bool = True  # own voltage axis is the row axis for each plunger
 
 
@@ -63,6 +67,8 @@ class PPOTrainer:
         self.env = env
         self.config = config or PPOConfig()
         c = self.config
+        if not (0 <= c.gamma <= 1 and 0 <= c.gae_lambda <= 1):
+            raise ValueError('gamma and gae_lambda must be in [0,1]')
         if c.mode not in ('shared','single'):
             raise ValueError('mode must be shared or single')
         if min(c.rollout_steps,c.minibatch_size,c.update_epochs)<1:
@@ -119,34 +125,53 @@ class PPOTrainer:
 
     @torch.no_grad()
     def collect(self):
-        data = {role:{k:[] for k in ('image','voltage','latent','logp','target')} for role in self.policies}
+        if self.config.gamma > 0 and self.env.config.autoreset:
+            raise ValueError('Bootstrapping requires autoreset=False so final observations remain available')
+        fields = ('image','voltage','latent','logp','reward','old_value','next_value','terminated','boundary')
+        data = {role:{k:[] for k in fields} for role in self.policies}
         episodes = []
         for _ in range(self.config.rollout_steps):
             obs = self.obs
             inputs = self._inputs(obs)
             samples = {}
             for role,(image,voltage) in inputs.items():
-                dist,_ = self.policies[role](image,voltage)
+                dist,value = self.policies[role](image,voltage)
                 latent = dist.sample()
                 samples[role]=latent.tanh().cpu().numpy()
-                for key,value in [('image',image),('voltage',voltage),('latent',latent),
-                                  ('logp',ActorCritic.log_prob(dist,latent))]:
-                    # Snapshot inputs even if an env reuses backing arrays.
-                    data[role][key].append(value.clone())
+                for key,item in [('image',image),('voltage',voltage),('latent',latent),
+                                 ('logp',ActorCritic.log_prob(dist,latent)),('old_value',value)]:
+                    data[role][key].append(item.clone())
             res = self.env.step(self._actions(samples,obs))
+            done = res.terminated | res.truncated
+            # Value the FINAL states before resetting time-limited/converged slots.
+            next_inputs = self._inputs(res.obs) if self.config.gamma > 0 else None
             for role in self.policies:
                 if role=='joint':
                     r = [res.reward['plunger']]
                     if self.use_barriers: r.append(res.reward['barrier'])
-                    target = np.concatenate(r,axis=-1).mean(-1)
+                    reward = np.concatenate(r,axis=-1).mean(-1)
+                    agents = 1
                 else:
-                    target = res.reward[role].reshape(-1)
-                data[role]['target'].append(torch.as_tensor(target,device=self.config.device,dtype=torch.float32).clone())
-            done = res.terminated | res.truncated
+                    reward = res.reward[role].reshape(-1)
+                    agents = self.n if role=='plunger' else self.n-1
+                reward = torch.as_tensor(reward,device=self.config.device,dtype=torch.float32)
+                next_value = self.policies[role](*next_inputs[role])[1] if next_inputs is not None else torch.zeros_like(reward)
+                data[role]['reward'].append(reward.clone())
+                data[role]['next_value'].append(next_value.clone())
+                data[role]['terminated'].append(torch.as_tensor(np.repeat(res.terminated,agents),device=self.config.device))
+                data[role]['boundary'].append(torch.as_tensor(np.repeat(done,agents),device=self.config.device))
             for i in np.flatnonzero(done):
                 episodes.append({k:np.asarray(v[i]).tolist() for k,v in res.info.items()})
             self.obs = self.env.reset_done(done) if done.any() and not self.env.config.autoreset else res.obs
-        return {r:{k:torch.cat(v) for k,v in fields.items()} for r,fields in data.items()},episodes
+        batches = {}
+        for role,items in data.items():
+            sequence = {k:torch.stack(v) for k,v in items.items()}
+            advantage,target = generalized_advantage(sequence['reward'],sequence['old_value'],
+                sequence['next_value'],sequence['terminated'],sequence['boundary'],
+                self.config.gamma,self.config.gae_lambda)
+            sequence.update(advantage=advantage,target=target)
+            batches[role] = {k:v.flatten(0,1) for k,v in sequence.items()}
+        return batches,episodes
 
     def update(self, batches):
         c = self.config
@@ -155,7 +180,7 @@ class PPOTrainer:
             policy = self.policies[role]
             with torch.no_grad():
                 _,values = policy(b['image'],b['voltage'])
-                adv = b['target']-values  # gamma=0: no bootstrap, GAE, or episode mixing
+                adv = b.get('advantage', b['target']-values)
                 adv = (adv-adv.mean())/adv.std(correction=0).clamp_min(1e-8)
             totals = []; stop = False
             for _ in range(c.update_epochs):
@@ -181,7 +206,8 @@ class PPOTrainer:
                     totals.append([pg.item(),vf.item(),entropy.item(),kl.detach().item()])
                 if stop: break
             metrics[role]={'samples':len(adv),'updates':len(totals),'early_stop':stop,
-                           'mean_reward':b['target'].mean().item()}
+                           'mean_reward':b.get('reward',b['target']).mean().item(),
+                           'mean_value_target':b['target'].mean().item()}
             if totals:
                 metrics[role].update(zip(('policy_loss','value_loss','latent_entropy','approx_kl'),np.mean(totals,axis=0).tolist()))
         self.iterations += 1

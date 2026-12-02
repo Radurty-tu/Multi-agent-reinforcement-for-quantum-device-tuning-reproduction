@@ -57,9 +57,12 @@ comparison. `mode="single"` uses all CSD channels and active voltages in one
 actor-critic with a joint multidimensional action. Its input/action sizes depend
 on array length. The single-agent reward is the mean over active agents.
 
-Gamma and lambda are fixed at zero. Targets are immediate rewards, advantages
-are reward minus the frozen rollout value estimate, and episodes require no
-bootstrapped value. Rollouts handle both automatic resets and explicit masked
+Gamma and lambda default to zero. The discount ablation uses gamma=0.9;
+lambda defaults to 0 as in paper Table 4 and can be set explicitly. Nonzero
+gamma requires `EnvConfig(autoreset=False)`: final-state values are computed
+before masked resets, time limits bootstrap, and true terminations do not.
+GAE propagation stops across both kinds of episode boundary. At gamma=0,
+value targets remain exactly the immediate rewards. Rollouts handle both automatic resets and explicit masked
 resets. Terminal reward/info remain attached to the completed transition.
 
 The PPO defaults use paper Table 4's learning rate 3e-5, minibatch size 2048,
