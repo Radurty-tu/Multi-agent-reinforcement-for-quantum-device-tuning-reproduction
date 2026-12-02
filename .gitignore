@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Experiment outputs (keep configs/metrics summaries; ignore heavy artifacts)
+experiments/**/checkpoints/
+experiments/**/*.pt
+experiments/**/*.npz
+runs/
+wandb/
+
+# Local machine setup / editor
+.env
+.nix-*
+.DS_Store
+.idea/
+.vscode/

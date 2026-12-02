@@ -1,0 +1,8 @@
+# Python 3.12 (qarray-rust-core has no wheels for 3.13)
+qarray==1.6.0
+numpy==2.2.4
+scipy
+matplotlib
+# PyTorch: install the build for your accelerator separately, e.g.
+#   AMD (ROCm 7.2):  pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/rocm7.2
+#   NVIDIA / CPU:    see https://pytorch.org/get-started/locally/
