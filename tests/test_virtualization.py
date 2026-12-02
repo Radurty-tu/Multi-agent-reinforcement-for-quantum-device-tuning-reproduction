@@ -90,3 +90,44 @@ def test_learned_modes_satisfy_contract(mode):
         assert "virt_abs_err" in res.info
     phi = env.phi()
     assert phi.shape == (3, 3, 3) and np.allclose(phi[:, np.arange(3), np.arange(3)], 1.0)
+
+
+class _ConstFVirt(torch.nn.Module):
+    """Dummy estimator returning fixed (possibly absurd) predictions."""
+
+    def __init__(self, value):
+        super().__init__()
+        self.value = value
+
+    def forward(self, x):
+        b = x.shape[0]
+        return torch.full((b, 4), self.value), torch.zeros(b, 4)
+
+
+@pytest.mark.parametrize("value", [1.0, 25.0, -3.0])
+def test_bad_estimates_never_crash_or_explode(value):
+    """Regression (review): mean=1 gave Φ=[[1,1],[1,1]] -> singular solve."""
+    cfg = _cfg(n_dots=2, num_envs=2)
+    env = VirtualizedEnv(make_env("qarray", cfg), mode="cnn", fvirt=_ConstFVirt(value))
+    env.reset()
+    res = env.step({"plunger": np.zeros((2, 2)), "barrier": np.zeros((2, 1))})
+    check_step(res, cfg)
+    phi = env.phi()
+    assert np.all(phi[:, 0, 1] <= 0.75) and np.all(phi[:, 0, 1] >= 0.0)
+    assert "virt_fallback" in res.info
+
+
+def test_true_crosstalk_is_well_conditioned():
+    """The fallback threshold must never trigger on physically valid matrices."""
+    from qadapt.env.device import sample_device
+    from qadapt.virtualization.wrapper import MAX_CONDITION
+    rng = np.random.default_rng(0)
+    worst = max(np.linalg.cond(sample_device(n, rng).crosstalk()) for n in (2, 4, 8) for _ in range(1000))
+    assert worst < MAX_CONDITION / 10
+    # clipped extremes: all nearest couplings at their upper bound
+    kf = CrosstalkKalman(1, 8)
+    kf.mean[:] = 10.0
+    assert np.linalg.cond(kf.phi()[0]) < MAX_CONDITION
+    kf2 = CrosstalkKalman(1, 2)   # 2 dots: clipped Φ has det >= 1 - 0.737^2 > 0.45, never singular
+    kf2.mean[:] = 10.0
+    assert np.linalg.det(kf2.phi()[0]) > 0.45

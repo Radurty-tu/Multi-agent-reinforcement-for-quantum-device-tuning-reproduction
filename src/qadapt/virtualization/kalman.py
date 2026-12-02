@@ -18,6 +18,7 @@ from __future__ import annotations
 import numpy as np
 
 PRIOR = {1: (0.5 / 0.975, (0.4 / 0.975) ** 2 / 12), 2: (0.155 / 0.975, (0.29 / 0.975) ** 2 / 12)}
+UPPER = {1: 0.7 / 0.95, 2: 0.3 / 0.95}   # estimates used for Φ are clipped to [0, UPPER] [ours]
 
 
 def _entries(n: int):
@@ -41,6 +42,8 @@ class CrosstalkKalman:
         order = np.array([abs(i - j) for i, j in self.entries])
         self._prior_mean = np.array([PRIOR[o][0] for o in order])
         self._prior_var = np.array([PRIOR[o][1] for o in order])
+        # physical bounds of the paper's sampling ranges in simulator units (coupling / lever arm)
+        self._upper = np.array([UPPER[o] for o in order])
         # observation selector: obs_entry[k, l] = entry index or -1 (masked label)
         self._obs_entry = np.full((n_dots - 1, 4), -1)
         for (k, l), e in self._index.items():
@@ -77,7 +80,7 @@ class CrosstalkKalman:
     def phi(self) -> np.ndarray:
         """(B, N, N) estimated cross-talk matrix (unit diagonal, zero beyond second neighbours)."""
         out = np.tile(np.eye(self.n), (self.B, 1, 1))
-        out[:, self._ii, self._jj] = self.mean
+        out[:, self._ii, self._jj] = np.clip(self.mean, 0.0, self._upper)
         return out
 
     def errors(self, true_crosstalk: np.ndarray) -> dict:

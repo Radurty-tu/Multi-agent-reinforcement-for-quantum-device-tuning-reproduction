@@ -58,7 +58,16 @@ couplings are learned well near the target; **second-nearest couplings are not l
 Agents keep observing their physical voltage and outputting an absolute normalized voltage â_i.
 The wrapper reads it as the intended change of the agent's *own dot*, Δu_i = â_i − v_i, and applies
 Δv = Φ_norm⁻¹ Δu with Φ_norm = D⁻¹ Φ D (D = diag of plunger tuning ranges, public gate limits).
-Results are clipped to the voltage range. Barriers are not virtualized [paper]. A unit test checks
+Results are clipped to the voltage range. Barriers are not virtualized [paper].
+
+**Numerical guards [ours, added after review].** f_virt outputs are unbounded, so an absurd
+estimate could make Φ singular (reproduced in review: all couplings = 1 on 2 dots). Estimates are
+therefore clipped to the physical bounds of the paper's ranges (nearest ≤ 0.74, second nearest
+≤ 0.32 in simulator units); for 2 dots this alone guarantees det Φ ≥ 0.45. If Φ_norm is still
+numerically degenerate (condition number > 10⁴, or non-finite), that env uses Φ = I for the step
+and `info["virt_fallback"]` records it. Genuine devices can be badly conditioned too: over 10 000
+sampled devices the condition number has median 7 (4 dots) and p99 21, but reaches ~570 for rare
+4–8-dot devices, so the threshold is set well above that. A unit test checks
 that with the true Φ an agent's move changes only its own dot's charge.
 
 Modes (`--virt` in `scripts/train.py`): `kalman` (QADAPT), `cnn` (ablation without Kalman filter:

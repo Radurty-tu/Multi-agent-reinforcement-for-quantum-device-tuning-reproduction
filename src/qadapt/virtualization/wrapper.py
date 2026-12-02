@@ -27,6 +27,7 @@ from .kalman import CrosstalkKalman
 from .model import FVirt
 
 MODES = ("kalman", "cnn", "oracle", "identity")
+MAX_CONDITION = 1e4    # [ours] only numerically degenerate estimates; worst true device seen ~570 (tests)
 
 
 def load_fvirt(path, device: str = "cpu") -> FVirt:
@@ -98,6 +99,11 @@ class VirtualizedEnv:
         v = self._obs["plunger_v"].astype(np.float64)
         rng = self.env.gate_ranges()[:, :N].astype(np.float64)
         phi_n = self.phi() * rng[:, None, :] / rng[:, :, None]          # D^-1 Φ D
+        # Guard: an ill-conditioned estimate would produce huge compensating moves (or a singular
+        # solve). Such envs fall back to Φ = I for this step and are counted in info.
+        cond = np.linalg.cond(phi_n)
+        fallback = ~np.isfinite(cond) | (cond > MAX_CONDITION)
+        phi_n[fallback] = np.eye(N)
         du = np.clip(a_p, -1.0, 1.0) - v
         dv = np.linalg.solve(phi_n, du[..., None])[..., 0]
         phys = {"plunger": np.clip(v + dv, -1.0, 1.0), "barrier": actions["barrier"]}
@@ -118,6 +124,7 @@ class VirtualizedEnv:
                 err[keep] = np.abs(est - true)[:, off].mean(axis=1)
             res.info["virt_abs_err"] = err
         res.info["virt_clipped"] = np.any(np.abs(v + dv) > 1.0, axis=1)
+        res.info["virt_fallback"] = fallback
         self._obs = res.obs
         return res
 
