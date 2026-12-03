@@ -1,0 +1,122 @@
+[
+ {
+  "variant": "gamma09",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "best",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.17,
+   0.79,
+   0.87
+  ],
+  "mean_steps_converged": [
+   36.529411764705884,
+   21.025316455696203,
+   6.666666666666667
+  ],
+  "final_score": 0.9927762746810913
+ },
+ {
+  "variant": "gamma09",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "best",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.17,
+   0.67,
+   0.69
+  ],
+  "mean_steps_converged": [
+   51.705882352941174,
+   17.0,
+   7.2898550724637685
+  ],
+  "final_score": 0.9749547839164734
+ },
+ {
+  "variant": "gamma09",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "best",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.35,
+   0.89,
+   0.9
+  ],
+  "mean_steps_converged": [
+   42.74285714285714,
+   17.55056179775281,
+   9.722222222222221
+  ],
+  "final_score": 0.9941428899765015
+ },
+ {
+  "variant": "mappo",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "best",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.28,
+   0.69,
+   0.76
+  ],
+  "mean_steps_converged": [
+   36.857142857142854,
+   12.55072463768116,
+   8.052631578947368
+  ],
+  "final_score": 0.9782710075378418
+ },
+ {
+  "variant": "mappo",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "best",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.13,
+   0.55,
+   0.76
+  ],
+  "mean_steps_converged": [
+   52.92307692307692,
+   12.927272727272728,
+   9.223684210526315
+  ],
+  "final_score": 0.9900082349777222
+ },
+ {
+  "variant": "mappo",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "best",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.26,
+   0.7,
+   0.83
+  ],
+  "mean_steps_converged": [
+   38.69230769230769,
+   11.0,
+   6.36144578313253
+  ],
+  "final_score": 0.988554835319519
+ }
+]

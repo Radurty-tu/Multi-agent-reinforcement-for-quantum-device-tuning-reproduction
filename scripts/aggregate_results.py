@@ -38,12 +38,26 @@ def test_results(run: Path, ckpt: str, test_seed: int, trials: int):
     return by_n
 
 
+
+def validation_env_steps(run: Path, evaluations):
+    """Use a common acquisition budget: PPO logs iterations, other agents log env steps."""
+    config = json.loads((run / "config.json").read_text())
+    if "ppo_config" in config:
+        args = config["args"]
+        factor = args["rollout_steps"] * args["num_envs"]
+    else:
+        factor = 1
+    return [row["iteration"] * factor for row in evaluations]
+
+
 def fmt(vals, pct=True):
     vals = [v for v in vals if v is not None]
     if not vals:
         return "–"
     a = np.asarray(vals, float) * (100 if pct else 1)
-    return f"{a.mean():.0f} ± {a.std():.0f}" if pct else f"{a.mean():.1f} ± {a.std():.1f}"
+    if len(a) == 1:             # one seed: no spread to report
+        return f"{a[0]:.1f}"
+    return f"{a.mean():.1f} ± {a.std():.1f}"   # population std over seeds (descriptive only)
 
 
 def main():
@@ -70,7 +84,8 @@ def main():
     figdir.mkdir(parents=True, exist_ok=True)
     lines = [f"# Results: {args.prefix}", "",
              f"Test: {args.trials} devices from `eval_seeds(seed={args.test_seed})` (disjoint from the "
-             f"validation devices used to select `{args.ckpt}.pt`). Mean ± std over training seeds; "
+             f"validation devices used to select `best.pt`); checkpoint reported: `{args.ckpt}.pt`. "
+             "Mean ± population std over training seeds (descriptive; one-seed rows show no spread); "
              "convergence = all agents within the radius at some step of a 100-step episode.", ""]
 
     # ---------------------------------------------------------------- main table (trained size)
@@ -78,6 +93,7 @@ def main():
               "|---|---|---|---|---|---|---|---|---|---|"]
     zero_shot = defaultdict(dict)
     curves = {}
+    per_seed = []               # lightweight raw summary (no paths, no curves) committed next to the table
     for (variant, n), seeds in sorted(runs.items()):
         res = []
         for seed, d in sorted(seeds):
@@ -86,8 +102,13 @@ def main():
                 res.append(t[n])
             for m_dots, r in t.items():
                 zero_shot[(variant, n)].setdefault(m_dots, []).append(r)
+                per_seed.append({"variant": variant, "trained_n_dots": n, "train_seed": seed, "checkpoint": args.ckpt,
+                                 "eval_n_dots": m_dots, "test_seed": args.test_seed, "trials": args.trials,
+                                 "convergence_rate": r["convergence_rate"],
+                                 "mean_steps_converged": r["mean_steps_converged"],
+                                 "final_score": r["score_curve"][-1]})
         if not res:
-            lines.append(f"| {variant} | {n} dots | {len(seeds)} | (no test results yet) | | | | | | |")
+            lines.append(f"| {variant} | {n} dots | {len(seeds)} | (no test results: run diverged or incomplete) | | | | | | |")
             continue
         conv = np.array([r["convergence_rate"] for r in res])
         steps = [[r["mean_steps_converged"][j] for r in res] for j in range(3)]
@@ -101,7 +122,7 @@ def main():
         for r in load_jsonl(Path(args.floor)):
             if r.get("seed") == args.test_seed and r.get("trials") == args.trials:
                 lines.append(f"| centre floor | {r['n_dots']} dots | – | "
-                             + " | ".join(f"{100 * c:.0f}" for c in r["convergence_rate"]) + " | – | – | – | "
+                             + " | ".join(f"{100 * c:.1f}" for c in r["convergence_rate"]) + " | – | – | – | "
                              + f"{r['score_curve'][-1]:.3f} |")
                 curves[("centre floor", r["n_dots"])] = (
                     np.asarray(r.get("csd_curve") or np.arange(1, 101) * (r["n_dots"] - 1)),
@@ -120,8 +141,10 @@ def main():
 
     # ---------------------------------------------------------------- figures
     fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+    names = sorted({v for v, _ in curves} | {v for v, _ in runs})   # one colour per variant in both panels
+    color = {v: f"C{i % 10}" for i, v in enumerate(names)}
     for (variant, n), (csd, c) in sorted(curves.items()):
-        ax[0].plot(csd, c, label=f"{variant} ({n} dots)")
+        ax[0].plot(csd, c, label=f"{variant} ({n} dots)", color=color[variant])
     ax[0].set_xlabel("CSD acquisitions"); ax[0].set_ylabel("best simultaneous mean distance (frac. of range)")
     ax[0].set_yscale("log"); ax[0].set_title("Test devices: best joint distance vs measurements")
     ax[0].legend(fontsize=7)
@@ -130,19 +153,23 @@ def main():
         for _, d in seeds:
             ev = load_jsonl(d / "evals.jsonl")
             if ev:
-                its = [e["iteration"] for e in ev]
+                its = validation_env_steps(d, ev)
                 vals.append([e["convergence_rate"][1] for e in ev])
         if vals:
             L = min(map(len, vals))
             v = np.array([x[:L] for x in vals]) * 100
-            ax[1].plot(its[:L], v.mean(0), label=f"{variant} ({n})")
-            ax[1].fill_between(its[:L], v.min(0), v.max(0), alpha=0.15)
-    ax[1].set_xlabel("training iteration"); ax[1].set_ylabel("validation convergence @5 % (%)")
+            ax[1].plot(its[:L], v.mean(0), label=f"{variant} ({n})", color=color[variant])
+            ax[1].fill_between(its[:L], v.min(0), v.max(0), alpha=0.15, color=color[variant])
+    ax[1].set_xlabel("training environment steps"); ax[1].set_ylabel("validation convergence @5 % (%)")
     ax[1].set_title("Training: validation devices (band = min–max over seeds)"); ax[1].legend(fontsize=7)
     fig.tight_layout()
-    fig_path = figdir / f"{args.prefix}_curves.png"
+    suffix = "" if args.ckpt == "best" else f"_{args.ckpt}"
+    fig_path = figdir / f"{args.prefix}{suffix}_curves.png"
     fig.savefig(fig_path, dpi=110)
     lines += ["", f"![curves](figures/{fig_path.name})", ""]
+    lines.insert(4, f"Per-seed raw summary: [{out.with_suffix('.json').name}]({out.with_suffix('.json').name}).")
+    lines.insert(5, "")
+    out.with_suffix(".json").write_text(json.dumps(per_seed, indent=1) + "\n")
     out.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

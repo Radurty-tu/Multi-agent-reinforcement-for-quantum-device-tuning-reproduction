@@ -1,0 +1,442 @@
+[
+ {
+  "variant": "cnn",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.04,
+   0.51,
+   0.8
+  ],
+  "mean_steps_converged": [
+   37.75,
+   24.03921568627451,
+   12.1
+  ],
+  "final_score": 0.9916095733642578
+ },
+ {
+  "variant": "cnn",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.11,
+   0.46,
+   0.52
+  ],
+  "mean_steps_converged": [
+   47.90909090909091,
+   23.26086956521739,
+   13.538461538461538
+  ],
+  "final_score": 0.9753897190093994
+ },
+ {
+  "variant": "cnn",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "mean_steps_converged": [
+   null,
+   null,
+   null
+  ],
+  "final_score": 0.9471995830535889
+ },
+ {
+  "variant": "dreamerv2",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.01,
+   0.22,
+   0.54
+  ],
+  "mean_steps_converged": [
+   23.0,
+   45.54545454545455,
+   22.62962962962963
+  ],
+  "final_score": 0.9933830499649048
+ },
+ {
+  "variant": "facmac",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.7,
+   0.95,
+   0.96
+  ],
+  "mean_steps_converged": [
+   23.357142857142858,
+   16.66315789473684,
+   11.739583333333334
+  ],
+  "final_score": 0.9969157576560974
+ },
+ {
+  "variant": "facmac",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.43,
+   0.67,
+   0.77
+  ],
+  "mean_steps_converged": [
+   24.627906976744185,
+   14.686567164179104,
+   11.96103896103896
+  ],
+  "final_score": 0.9904081225395203
+ },
+ {
+  "variant": "facmac",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.65,
+   0.88,
+   0.97
+  ],
+  "mean_steps_converged": [
+   23.784615384615385,
+   16.772727272727273,
+   12.845360824742269
+  ],
+  "final_score": 0.9957807660102844
+ },
+ {
+  "variant": "ippo",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.22,
+   0.63,
+   0.75
+  ],
+  "mean_steps_converged": [
+   35.5,
+   16.238095238095237,
+   8.213333333333333
+  ],
+  "final_score": 0.9838701486587524
+ },
+ {
+  "variant": "ippo",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.28,
+   0.63,
+   0.79
+  ],
+  "mean_steps_converged": [
+   27.785714285714285,
+   15.19047619047619,
+   11.164556962025317
+  ],
+  "final_score": 0.9833287000656128
+ },
+ {
+  "variant": "ippo",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.2,
+   0.56,
+   0.64
+  ],
+  "mean_steps_converged": [
+   56.85,
+   16.535714285714285,
+   7.5
+  ],
+  "final_score": 0.9821407198905945
+ },
+ {
+  "variant": "maddpg",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.83,
+   0.99,
+   1.0
+  ],
+  "mean_steps_converged": [
+   18.662650602409638,
+   7.787878787878788,
+   5.23
+  ],
+  "final_score": 0.9990665316581726
+ },
+ {
+  "variant": "maddpg",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.87,
+   0.98,
+   0.98
+  ],
+  "mean_steps_converged": [
+   16.770114942528735,
+   9.66326530612245,
+   6.775510204081633
+  ],
+  "final_score": 0.9987995028495789
+ },
+ {
+  "variant": "maddpg",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.66,
+   0.83,
+   0.93
+  ],
+  "mean_steps_converged": [
+   21.393939393939394,
+   11.831325301204819,
+   7.709677419354839
+  ],
+  "final_score": 0.99742591381073
+ },
+ {
+  "variant": "oracle",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.12,
+   0.54,
+   0.76
+  ],
+  "mean_steps_converged": [
+   52.583333333333336,
+   21.09259259259259,
+   13.671052631578947
+  ],
+  "final_score": 0.9890551567077637
+ },
+ {
+  "variant": "oracle",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.04,
+   0.35,
+   0.69
+  ],
+  "mean_steps_converged": [
+   38.0,
+   35.74285714285714,
+   15.666666666666666
+  ],
+  "final_score": 0.9824584126472473
+ },
+ {
+  "variant": "oracle",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.44,
+   0.53,
+   0.56
+  ],
+  "mean_steps_converged": [
+   32.54545454545455,
+   12.452830188679245,
+   9.410714285714286
+  ],
+  "final_score": 0.9696297645568848
+ },
+ {
+  "variant": "qadapt",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.16,
+   0.46,
+   0.5
+  ],
+  "mean_steps_converged": [
+   45.3125,
+   17.97826086956522,
+   8.14
+  ],
+  "final_score": 0.950614333152771
+ },
+ {
+  "variant": "qadapt",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.18,
+   0.44,
+   0.51
+  ],
+  "mean_steps_converged": [
+   52.22222222222222,
+   17.204545454545453,
+   9.901960784313726
+  ],
+  "final_score": 0.9736880660057068
+ },
+ {
+  "variant": "qadapt",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.09,
+   0.47,
+   0.53
+  ],
+  "mean_steps_converged": [
+   28.555555555555557,
+   17.95744680851064,
+   9.867924528301886
+  ],
+  "final_score": 0.9793469309806824
+ },
+ {
+  "variant": "single",
+  "trained_n_dots": 4,
+  "train_seed": 0,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "mean_steps_converged": [
+   null,
+   null,
+   null
+  ],
+  "final_score": 0.8679608702659607
+ },
+ {
+  "variant": "single",
+  "trained_n_dots": 4,
+  "train_seed": 1,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "mean_steps_converged": [
+   null,
+   null,
+   null
+  ],
+  "final_score": 0.8975675702095032
+ },
+ {
+  "variant": "single",
+  "trained_n_dots": 4,
+  "train_seed": 2,
+  "checkpoint": "last",
+  "eval_n_dots": 4,
+  "test_seed": 23,
+  "trials": 100,
+  "convergence_rate": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "mean_steps_converged": [
+   null,
+   null,
+   null
+  ],
+  "final_score": 0.8929792642593384
+ }
+]
