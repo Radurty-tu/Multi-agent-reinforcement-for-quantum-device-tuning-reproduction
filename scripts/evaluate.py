@@ -48,7 +48,7 @@ def main():
                                   max_steps=args.max_steps, img_size=args.img_size or 16,
                                   use_barriers=not args.no_barriers, seed=args.seed,
                                   reward_mode=args.reward_mode, tunnel_coupling=args.tunnel_coupling)
-            res.update(policy="center")
+            res.update(policy="center", device="cpu")
             with open(out / "eval_center.jsonl", "a") as f:
                 f.write(json.dumps(res) + "\n")
             print(format_summary(res) + "  [center floor]", flush=True)
@@ -93,7 +93,7 @@ def main():
                               use_barriers=use_barriers, seed=args.seed, wrap=wrap,
                               reward_mode=meta["args"].get("reward_mode", "gate"),
                               tunnel_coupling=meta["args"].get("tunnel_coupling", False))
-        res.update(virt=virt, checkpoint=str(ckpt), trained_n_dots=state["n_dots"], zero_shot=n != state["n_dots"])
+        res.update(device=device, virt=virt, checkpoint=str(ckpt), trained_n_dots=state["n_dots"], zero_shot=n != state["n_dots"])
         with open(ckpt.parent / f"eval_{ckpt.stem}.jsonl", "a") as f:
             f.write(json.dumps(res) + "\n")
         print(format_summary(res) + ("  [zero-shot]" if res["zero_shot"] else ""), flush=True)

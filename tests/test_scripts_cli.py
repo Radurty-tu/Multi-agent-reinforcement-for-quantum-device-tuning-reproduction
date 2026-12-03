@@ -19,7 +19,7 @@ def _run(args, tmp):
 
 
 COMMON = ["--env", "stub", "--n-dots", "2", "--no-barriers", "--num-envs", "4", "--img-size", "16",
-          "--eval-trials", "2", "--out", "."]
+          "--eval-trials", "2", "--device", "cpu", "--out", "."]
 
 
 @pytest.mark.parametrize("script,extra", [
@@ -32,10 +32,10 @@ def test_train_then_standalone_evaluate(tmp_path, script, extra):
     _run([str(REPO / "scripts" / script), *COMMON, *extra, "--run-id", run], tmp_path)
     assert (tmp_path / run / "best.pt").exists() and (tmp_path / run / "evals.jsonl").exists()
     out = _run([str(REPO / "scripts" / "evaluate.py"), str(tmp_path / run / "best.pt"), "--env", "stub",
-                "--trials", "2", "--max-steps", "2"], tmp_path)
+                "--trials", "2", "--max-steps", "2", "--device", "cpu"], tmp_path)
     assert "2 dots" in out
     rec = json.loads((tmp_path / run / "eval_best.jsonl").read_text().splitlines()[-1])
-    assert rec["trials"] == 2 and len(rec["score_curve"]) == 2
+    assert rec["trials"] == 2 and len(rec["score_curve"]) == 2 and rec["device"] == "cpu"
 
 
 @pytest.mark.parametrize("extra", [
@@ -50,8 +50,8 @@ def test_ppo_extensions_train_then_standalone_evaluate(tmp_path, extra):
           "--iterations", "2", "--rollout-steps", "2", "--minibatch-size", "8",
           "--update-epochs", "1", "--max-steps", "2", "--eval-every", "2", "--run-id", run], tmp_path)
     _run([str(REPO / "scripts/evaluate.py"), str(tmp_path / run / "best.pt"), "--env", "stub",
-          "--trials", "2", "--max-steps", "3"], tmp_path)
+          "--trials", "2", "--max-steps", "3", "--device", "cpu"], tmp_path)
     result = json.loads((tmp_path / run / "eval_best.jsonl").read_text().splitlines()[-1])
-    assert result["trials"] == 2 and result["tunnel_coupling"] is True
+    assert result["trials"] == 2 and result["tunnel_coupling"] is True and result["device"] == "cpu"
     meta = json.loads((tmp_path / run / "config.json").read_text())
     assert meta["env_config"]["autoreset"] == (extra[0] not in ("--gamma", "--recurrent"))
