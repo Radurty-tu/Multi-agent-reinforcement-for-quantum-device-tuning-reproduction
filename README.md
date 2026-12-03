@@ -4,17 +4,18 @@ An independent, scaled-down reimplementation of
 *Action-Factored Multi-Agent Reinforcement Learning for Scalable Quantum Device Tuning*
 (De Nicolo, Marchand et al., arXiv:2607.09422), built on the [QArray](https://github.com/b-vanstraaten/qarray) simulator.
 
-> Status: stages 0, 1 and 4 done: interface ([docs/interface.md](docs/interface.md)), QArray
-> physics env ([docs/simulator.md](docs/simulator.md)), gate virtualization
-> ([docs/virtualization.md](docs/virtualization.md)). PPO training and baselines in progress;
-> no tuning results yet.
+> Status: complete for the trimmed scope (2026-12-03). Results: [docs/results.md](docs/results.md).
+> Interface [docs/interface.md](docs/interface.md), simulator [docs/simulator.md](docs/simulator.md),
+> virtualization [docs/virtualization.md](docs/virtualization.md), trainer [docs/trainer.md](docs/trainer.md),
+> off-policy baselines [docs/offpolicy.md](docs/offpolicy.md), Dreamer-style baseline [docs/dreamer.md](docs/dreamer.md),
+> what the paper leaves unspecified [docs/paper_gaps.md](docs/paper_gaps.md).
 
 ## Layout
 
 ```
 docs/          paper notes and the environment interface contract
-src/qadapt/    env/ (interface, rewards, stub, QArray env), rl/, baselines/
-scripts/       entry points: train.py, evaluate.py, plot_csd_examples.py
+src/qadapt/    env/, virtualization/, rl/ (PPO variants), offpolicy/ (MADDPG, FACMAC), dreamer/, baselines/
+scripts/       train*.py, evaluate.py, run_queue.py (frozen serial queues), aggregate_results.py, probes
 tests/         pytest suite
 experiments/   run configs + metric summaries (heavy artifacts git-ignored)
 ```

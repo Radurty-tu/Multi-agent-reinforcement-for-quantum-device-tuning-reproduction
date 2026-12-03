@@ -33,6 +33,7 @@ under `experiments/` (heavy checkpoints git-ignored).
 | MADDPG | **66 / 96 / 100** | 1 / 2 / 5 |
 | FACMAC | **57 / 85 / 96** | 0 / 0 / 1 |
 | single-agent PPO | 0 / 0 / 1 | 0 / 1 / 6 |
+| compact Dreamer-style agent (single agent, model-based; 1 seed, approximation of DreamerV3) | 1 / 22 / 54 | Fig. 3 only |
 | oracle virtualization (true cross-talk; ours, uses hidden info) | 21 / 55 / 75 | – |
 | centre floor | 0 / 0 / 1 | – |
 | Nature-CNN / LSTM / Transformer encoders | not run (trimmed for time) | 91/98/100, 73/85/94, 3/26/61 |
@@ -53,8 +54,12 @@ see results_s5d.md. 3 seeds support descriptive comparisons only.
 ![classical vs learned](figures/s5c_classical_vs_learned.png)
 
 Classical optimizers query the current mean reward (hidden-target oracle); learned agents see only
-CSDs. The paper's DreamerV3 curve: a compact Dreamer-style approximation was implemented; its first
-pilot diverged and the fixed v2 pilot is listed below when available.
+CSDs. Model-based baseline (paper: DreamerV3): our compact Dreamer-style approximation, 1 seed,
+64k steps, reaches 1 / 22 / 54 on the same devices. Its validation convergence was still rising
+at the end of training (10 % radius 19 → 66 % over the last five validations), so it is
+undertrained at this budget, consistent with the paper's finding that DreamerV3 learns more slowly
+than QADAPT. A first pilot diverged (NaN) and was fixed with a slow target critic
+([dreamer.md](dreamer.md)); the failed run is kept as evidence.
 
 ## Fig. 2d analogue: zero-shot transfer of the 4-dot policies (setting P, validation-selected seed)
 
