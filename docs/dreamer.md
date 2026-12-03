@@ -32,9 +32,10 @@ Conventions (after review):
 * Budget 64k environment steps, matching the PPO runs.
 
 **Divergence fix (stage 5).** The first QArray pilot (`s5d-dreamer-n4-s0`) diverged after ~4k steps:
-the actor loss went to −∞ and the actor produced NaN. The λ-returns bootstrapped from the critic
-being trained, and the actor, which backpropagates through the imagined dynamics, steered into
-states where that critic over-estimated. Fix (as in DreamerV3's slow critic): bootstrap from an EMA
+the actor loss went to −∞ and the actor produced NaN. Our diagnostic explanation (not an isolated
+causal test, since two changes were made together): the λ-returns bootstrapped from the critic being
+trained, and the actor, which backpropagates through the imagined dynamics, steered into states
+where that critic over-estimated. Fix (as in DreamerV3's slow critic): bootstrap from an EMA
 target critic (decay 0.98) and clamp symlog values to |5| (rewards in [0, 1] and γ = 0.99 bound true
 returns by 100). A 6k-step QArray check then stayed stable (critic loss ~5e-4). The pilot is rerun as
 `s5d-dreamerv2-n4-s0`; the failed run is kept as evidence.

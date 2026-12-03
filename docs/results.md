@@ -82,6 +82,7 @@ is weaker (0.064 near target) because of the asymmetric sensor.
 | IPPO | 0 / 0 / 2; 0 / 0 / 1 |
 | QADAPT | 0 / 0 / 2; 0 / 0 / 1 |
 | centre floor | 0 / 0 / 0 |
+| classical, same 100 devices: BO / random / L-BFGS / Nelder–Mead | 0 / 1 / 6; 0 / 0 / 0; 0 / 0 / 0; 0 / 0 / 0 |
 
 Zero-shot from F checkpoints is also at floor level (best: IPPO 2 dots 1 / 13 / 21). Other F rows
 (w/o Kalman, single, oracle, γ, MAPPO, off-policy, Dreamer, encoders) were not run (trimmed for time).
@@ -115,5 +116,5 @@ Zero-shot from F checkpoints is also at floor level (best: IPPO 2 dots 1 / 13 / 
 ## Not run (trimmed for time by the user's decision)
 
 Encoder ablations (Nature-CNN, LSTM, Transformer; implemented and tested, not trained), all F
-secondary rows, Dreamer at 2 / 6 dots and multi-seed Dreamer, F classical at 2 / 6 / 8 dots,
+secondary rows, Dreamer at 2 / 6 dots and multi-seed Dreamer, F classical at 2 / 3 / 6 / 8 dots,
 DreamerV3 at the paper's scale, and the superconducting-qubit appendix (out of scope).
