@@ -1,0 +1,79 @@
+{
+ "name": "s5d Dreamer-style pilot, 1 seed (trimmed scope)",
+ "extra_files": [],
+ "commands": [
+  {
+   "id": "s5d-dreamer-n4-s0-train",
+   "argv": [
+    "scripts/train_dreamer.py",
+    "--env",
+    "qarray",
+    "--n-dots",
+    "4",
+    "--num-envs",
+    "16",
+    "--img-size",
+    "32",
+    "--max-steps",
+    "50",
+    "--eval-trials",
+    "32",
+    "--validation-seed",
+    "7",
+    "--reward-mode",
+    "dot",
+    "--out",
+    "experiments",
+    "--no-barriers",
+    "--env-steps",
+    "64000",
+    "--eval-every",
+    "6400",
+    "--seed",
+    "0",
+    "--device",
+    "cuda",
+    "--run-id",
+    "s5d-dreamer-n4-s0"
+   ]
+  },
+  {
+   "id": "s5d-dreamer-n4-s0-best",
+   "argv": [
+    "scripts/evaluate.py",
+    "experiments/s5d-dreamer-n4-s0/best.pt",
+    "--env",
+    "qarray",
+    "--n-dots",
+    "4",
+    "--trials",
+    "100",
+    "--max-steps",
+    "100",
+    "--img-size",
+    "32",
+    "--seed",
+    "23"
+   ]
+  },
+  {
+   "id": "s5d-dreamer-n4-s0-last",
+   "argv": [
+    "scripts/evaluate.py",
+    "experiments/s5d-dreamer-n4-s0/last.pt",
+    "--env",
+    "qarray",
+    "--n-dots",
+    "4",
+    "--trials",
+    "100",
+    "--max-steps",
+    "100",
+    "--img-size",
+    "32",
+    "--seed",
+    "23"
+   ]
+  }
+ ]
+}

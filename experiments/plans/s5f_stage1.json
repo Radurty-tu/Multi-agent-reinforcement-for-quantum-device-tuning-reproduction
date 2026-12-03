@@ -1,0 +1,45 @@
+{
+ "name": "s5f stage 1: F estimator (fvirt-f) + F floors N2/3/4/6/8",
+ "extra_files": [],
+ "commands": [
+  {
+   "id": "fvirt-f-train",
+   "argv": [
+    "scripts/train_fvirt.py",
+    "--img-size",
+    "32",
+    "--tunnel-coupling",
+    "--seed",
+    "0",
+    "--device",
+    "cuda",
+    "--out",
+    "experiments/fvirt-f-h32-s0"
+   ]
+  },
+  {
+   "id": "f-center-floor",
+   "argv": [
+    "scripts/evaluate.py",
+    "center",
+    "--n-dots",
+    "2",
+    "3",
+    "4",
+    "6",
+    "8",
+    "--reward-mode",
+    "dot",
+    "--tunnel-coupling",
+    "--trials",
+    "100",
+    "--seed",
+    "23",
+    "--img-size",
+    "32",
+    "--out",
+    "experiments/s5f-queue-est/center-floor"
+   ]
+  }
+ ]
+}
