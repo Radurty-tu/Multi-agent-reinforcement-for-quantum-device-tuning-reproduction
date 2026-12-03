@@ -7,7 +7,8 @@ structure and several of its stabilizers, at a much smaller scale [ours where no
   * Heads: image + voltage reconstruction, reward and continue predictors; symlog targets with MSE
     (DreamerV3 uses two-hot symlog for reward/critic: simplified here).
   * KL balancing (dynamics 0.5 / representation 0.1) with 1-nat free bits (as DreamerV3).
-  * Actor-critic trained purely in imagination (horizon 15), lambda-returns (gamma 0.99, lambda 0.95),
+  * Actor-critic trained purely in imagination (horizon 15), lambda-returns (gamma 0.99, lambda 0.95)
+    bootstrapped from a slow EMA target critic (decay 0.98) with symlog values clamped to |5|,
     return normalization by the 5-95 % percentile range (as DreamerV3), entropy 3e-4, Gaussian
     tanh actor trained by backpropagation through the learned dynamics (continuous actions).
   * Single agent (as in the paper): observes all N-1 CSDs and all voltages, sets all gates; one
@@ -166,6 +167,12 @@ class DreamerAgent:
         self.cont_head = mlp(feat, 1).to(dev)
         self.actor = Actor(feat, self.adim).to(dev)
         self.critic = mlp(feat, 1).to(dev)
+        # slow EMA target critic for bootstrapping (DreamerV3 uses a slow critic); without it the
+        # lambda-return bootstraps from the critic being trained and diverged on QArray (NaN)
+        self.critic_target = mlp(feat, 1).to(dev)
+        self.critic_target.load_state_dict(self.critic.state_dict())
+        for p_ in self.critic_target.parameters():
+            p_.requires_grad_(False)
         wm = [self.enc, self.rssm, self.dec, self.reward_head, self.cont_head]
         self.wm_params = [p for m in wm for p in m.parameters()]
         self.opt_wm = torch.optim.Adam(self.wm_params, lr=c.model_lr, eps=1e-8)
@@ -293,7 +300,9 @@ class DreamerAgent:
         f = torch.stack(fs, 0)                                     # (H+1, N, feat)
         r = symexp(self.reward_head(f[1:]).squeeze(-1))
         disc = c.gamma * torch.sigmoid(self.cont_head(f[1:]).squeeze(-1))
-        v = symexp(self.critic(f).squeeze(-1))
+        # bounded symlog value from the slow critic: rewards in [0, 1] and gamma 0.99 bound true
+        # returns by 100 = symexp(4.6), so clamp to |symlog v| <= 5
+        v = symexp(self.critic_target(f).squeeze(-1).clamp(-5.0, 5.0))
         ret = [v[-1]]
         for t in reversed(range(c.horizon)):
             ret.append(r[t] + disc[t] * ((1 - c.lam) * v[t + 1] + c.lam * ret[-1]))
@@ -312,6 +321,9 @@ class DreamerAgent:
         critic_loss.backward()
         nn.utils.clip_grad_norm_(self.critic.parameters(), 100.0)
         self.opt_critic.step()
+        with torch.no_grad():
+            for pt, pc in zip(self.critic_target.parameters(), self.critic.parameters()):
+                pt.mul_(0.98).add_(0.02 * pc)
         self.updates += 1
         return {"wm_loss": wm_loss.item(), "rec": rec.item(), "kl": dyn.item(), "reward_loss": rew.item(),
                 "actor_loss": actor_loss.item(), "critic_loss": critic_loss.item()}
@@ -340,7 +352,8 @@ class DreamerAgent:
 
     def modules(self):
         return {"enc": self.enc, "rssm": self.rssm, "dec": self.dec, "reward": self.reward_head,
-                "cont": self.cont_head, "actor": self.actor, "critic": self.critic}
+                "cont": self.cont_head, "actor": self.actor, "critic": self.critic,
+                "critic_target": self.critic_target}
 
     def save(self, path):
         torch.save({"dreamer_config": asdict(self.c), "n_dots": self.n, "use_barriers": self.use_barriers,
